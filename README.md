@@ -7,7 +7,7 @@ the Mac. Either way, every cursor stays visible on white, black, gray and
 dark-theme surfaces. All 17 roles in Mouse Properties are covered, at 13 sizes
 from 32 to 256 px.
 
-![Every cursor at 32, 48, 64 and 96 px on white, black, gray and dark gray](dist/preview.png)
+![Every cursor at 32, 48, 64 and 96 px on white, black, gray and dark gray](docs/preview.png)
 
 ## Install
 
@@ -82,10 +82,15 @@ Requires Go only, with the standard library and no other modules.
 go run ./cmd/build -out dist
 ```
 
+The build writes the scheme to `dist/Crisp Black/` and a sheet of the
+written files, read back, to `dist/preview.png`. `dist/` is not committed.
+
 Other tools:
 
 - `go run ./cmd/preview -out p.png -sizes 32,48 -zoom 4 -only Arrow,IBeam`
   renders the art straight to a sheet. Add `-anim` to show animation frames.
+  With no size flags it draws the README's sheet:
+  `go run ./cmd/preview -out docs/preview.png`.
 - `go run ./cmd/inspect -sheet s.png <files>` lists what is inside any
   `.cur` or `.ani` file and draws it.
 - `go run ./cmd/wincheck -sheet w.png -sizes 32,40,48 <files>` asks Windows

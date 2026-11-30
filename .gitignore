@@ -1,9 +1,8 @@
 # See https://docs.github.com/get-started/getting-started-with-git/ignoring-files for more about ignoring files.
 
-# Build output. Releases carry the built scheme; the preview sheet stays for
-# the README.
-/dist/*
-!/dist/preview.png
+# Build output. Releases carry the built scheme; the README's sheet is
+# docs/preview.png.
+/dist/
 
 # Archives: release zips, and other people's cursor packs, which are never
 # part of this repository.
