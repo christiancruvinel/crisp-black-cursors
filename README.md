@@ -92,3 +92,7 @@ follows them:
 - An `.ani` frame fails to load when its bytes outside its largest entry
   reach about 64 KiB. Animation frames are PNG with a lighter size list.
   The build fails if a frame goes over a 56 KiB budget.
+
+## License
+
+MIT, in [LICENSE](LICENSE). It covers the code and the cursors it builds.
