@@ -1,6 +1,6 @@
 // Package scheme describes a Windows mouse-cursor scheme (the 17 cursor roles)
-// and generates the installers for it: a classic INF and per-user PowerShell
-// scripts.
+// and generates the installers for it: a classic INF, per-user PowerShell
+// scripts, double-click batch files that run those scripts, and a how-to.
 package scheme
 
 import (
@@ -263,4 +263,158 @@ func (s Scheme) UninstallPS1() string {
 		"}",
 		"Write-Host 'Done.'",
 	)
+}
+
+// cmdSafe reports whether s can go into a batch file's echo lines and quoted
+// paths without escaping.
+func cmdSafe(s string) bool {
+	return s != "" && isASCII(s) && !strings.ContainsAny(s, `"%^&|<>!()\/:*?`)
+}
+
+// psExe is Windows PowerShell, which every Windows 10 and 11 PC has.
+const psExe = `"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"`
+
+// InstallCmdFile and UninstallCmdFile name the double-click installers.
+// Explorer hides extensions, so the names say what the files do and do not
+// look like install.inf and install.ps1.
+func (s Scheme) InstallCmdFile() string   { return "Install " + s.Name + ".cmd" }
+func (s Scheme) UninstallCmdFile() string { return "Uninstall " + s.Name + ".cmd" }
+
+// runScript returns the batch lines that run a PowerShell script next to the
+// batch file. Windows opens a .ps1 file as text on a double-click and, by
+// default, refuses to run scripts at all; a batch file runs, and it can
+// start PowerShell with the policy bypassed for that one script. The window
+// waits for a key at the end, so the user can read whether it worked.
+// It jumps to the caller's :notextracted label when the script or a needed
+// file is missing, as when the batch file is opened from inside the zip.
+// Any exit code but 0 is a failure: "if errorlevel 1" alone misses the
+// negative codes of a crashed or interrupted PowerShell.
+func runScript(script string, need, done, failed []string) string {
+	l := []string{"setlocal EnableExtensions DisableDelayedExpansion"}
+	for _, f := range append([]string{script}, need...) {
+		l = append(l, `if not exist "%~dp0`+f+`" goto notextracted`)
+	}
+	l = append(l,
+		psExe+` -NoProfile -ExecutionPolicy Bypass -File "%~dp0`+script+`"`,
+		"if errorlevel 1 goto failed",
+		"if not errorlevel 0 goto failed",
+		"echo.",
+	)
+	l = append(l, done...)
+	l = append(l, "echo.", "pause", "exit /b 0", "", ":failed", "echo.")
+	l = append(l, failed...)
+	l = append(l, "echo.", "pause", "exit /b 1", "")
+	return lines(l...)
+}
+
+// InstallCmd returns a batch file that runs InstallPS1 on a double-click:
+// no admin rights, and the cursors change at once. Put it next to
+// install.ps1 and the cursor files.
+func (s Scheme) InstallCmd() (string, error) {
+	arrow := s.Files["Arrow"]
+	for _, v := range []string{s.Name, arrow} {
+		if !cmdSafe(v) {
+			return "", fmt.Errorf("%q: batch files need plain ASCII without quotes, slashes or shell symbols", v)
+		}
+	}
+	return lines(
+		"@echo off",
+		"rem Installs "+s.Name+" for the current user: no admin rights needed, and",
+		"rem the cursors change at once. It runs install.ps1, which Windows does",
+		"rem not run on a double-click.",
+	) + runScript("install.ps1",
+		[]string{arrow},
+		[]string{
+			"echo " + s.Name + " is installed and in use.",
+			"echo To go back, double-click Uninstall " + s.Name + ".",
+		},
+		[]string{
+			"echo " + s.Name + " was not installed. The message above says why.",
+			"echo If this PC blocks scripts, install.inf may work instead, with admin",
+			"echo rights: see How to install. On a work PC, ask whoever manages it.",
+		},
+	) + lines(
+		":notextracted",
+		"echo This has to run from the extracted folder, next to the cursor files.",
+		"echo Right-click the zip file, choose Extract All, then open the extracted",
+		"echo folder and double-click Install "+s.Name+" again.",
+		"echo.",
+		"pause",
+		"exit /b 1",
+	), nil
+}
+
+// UninstallCmd returns a batch file that runs UninstallPS1 on a
+// double-click. Put it next to uninstall.ps1.
+func (s Scheme) UninstallCmd() (string, error) {
+	if !cmdSafe(s.Name) {
+		return "", fmt.Errorf("%q: batch files need plain ASCII without quotes, slashes or shell symbols", s.Name)
+	}
+	return lines(
+		"@echo off",
+		"rem Removes "+s.Name+" for the current user. If it is in use, it puts back",
+		"rem the Windows default cursors first. It runs uninstall.ps1, which Windows",
+		"rem does not run on a double-click.",
+	) + runScript("uninstall.ps1",
+		nil,
+		[]string{"echo " + s.Name + " is removed."},
+		[]string{"echo " + s.Name + " was not removed. The message above says why."},
+	) + lines(
+		":notextracted",
+		"echo This has to run from the extracted folder, next to uninstall.ps1.",
+		"echo Right-click the zip file, choose Extract All, then open the extracted",
+		"echo folder and double-click Uninstall "+s.Name+" again.",
+		"echo.",
+		"pause",
+		"exit /b 1",
+	), nil
+}
+
+// HowToFile names the plain-text instructions that ship with the scheme.
+const HowToFile = "How to install.txt"
+
+// HowTo returns the plain-text instructions for the scheme folder: the
+// double-click installer first, then the other ways. footer lines, such as
+// the license and the project's address, go at the end.
+func (s Scheme) HowTo(footer ...string) string {
+	in := strings.TrimSuffix(s.InstallCmdFile(), ".cmd")
+	un := strings.TrimSuffix(s.UninstallCmdFile(), ".cmd")
+	l := []string{
+		s.Name + " cursors for Windows 10 and 11",
+		"",
+		"To install",
+		"",
+		"1. Extract the zip first: right-click it and choose Extract All.",
+		`2. In the extracted folder, double-click "` + in + `".`,
+		"   If Windows asks whether to run it, choose Run (or More info, then",
+		"   Run anyway). It needs no admin rights, and your cursors change at",
+		"   once.",
+		"",
+		"To remove",
+		"",
+		`Double-click "` + un + `". If ` + s.Name + " is in use, it puts back",
+		"the Windows default cursors first.",
+		"",
+		"Other ways to install",
+		"",
+		"- install.inf: right-click it and choose Install (on Windows 11, under",
+		"  Show more options), then allow the admin prompt. It copies the cursors",
+		`  to C:\Windows\Cursors\` + s.Folder + " and adds " + s.Name + " to the list of",
+		"  schemes. Then press Windows+R, type main.cpl, press Enter, open the",
+		"  Pointers tab, pick " + s.Name + ", and press OK. To remove it, double-click",
+		`  "` + un + `": it puts back the default cursors and takes`,
+		"  " + s.Name + ` off the list. The files in C:\Windows\Cursors\` + s.Folder,
+		"  stay until you delete that folder, which needs admin rights.",
+		"- install.ps1: for PowerShell users. From this folder, run",
+		`  powershell -ExecutionPolicy Bypass -File .\install.ps1`,
+		"  and remove it the same way with uninstall.ps1.",
+		"",
+		"Some cursors belong to apps, not to Windows: the open hand for dragging,",
+		"the arrow that selects a line in Word, and tool cursors such as zoom.",
+		"No cursor scheme can change them.",
+	}
+	if len(footer) > 0 {
+		l = append(append(l, ""), footer...)
+	}
+	return lines(l...)
 }

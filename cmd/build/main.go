@@ -1,17 +1,21 @@
 // Command build renders the whole cursor scheme into a folder: the 17 cursor
 // files, an INF for right-click Install, per-user install and uninstall
-// scripts, and a preview sheet decoded back from the written files.
+// scripts with double-click batch files to run them, a how-to, and the
+// license. It packs that folder into the release zip, and writes a preview
+// sheet decoded back from the written files.
 //
 //	go run ./cmd/build -out dist
 package main
 
 import (
+	"archive/zip"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"cursorkit/art"
 	"cursorkit/curfmt"
@@ -22,13 +26,20 @@ import (
 const (
 	schemeName = "Crisp Black"
 	artist     = "cursorkit"
+	homepage   = "https://github.com/christiancruvinel/crisp-black-cursors"
 )
 
 func main() {
 	out := flag.String("out", "dist", "output root; the scheme goes in a folder named after it")
 	sizes := flag.String("sizes", "32,40,48,56,64,72,80,96,112,128,160,192,256", "pixel sizes in every cursor")
 	aniSizes := flag.String("ani-sizes", "32,40,48,56,64,72,80,96,128,192,256", "pixel sizes in animated cursors, whose frames Windows limits")
+	license := flag.String("license", "LICENSE", "license file to ship as LICENSE.txt")
 	flag.Parse()
+
+	lic, err := os.ReadFile(*license)
+	if err != nil {
+		fail(fmt.Errorf("license: %w (run the build from the repository root)", err))
+	}
 
 	ss, as := parseSizes(*sizes), parseSizes(*aniSizes)
 	dir := filepath.Join(*out, schemeName)
@@ -36,10 +47,19 @@ func main() {
 		fail(err)
 	}
 
+	// put writes one file of the scheme folder and lists it for the zip, so
+	// the zip holds exactly the files this build wrote.
+	var shipped []string
+	put := func(name string, data []byte) {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+			fail(err)
+		}
+		shipped = append(shipped, name)
+	}
+
 	files := map[string]string{}
 	var rows [][]curfmt.Entry
 	for _, c := range art.Set {
-		path := filepath.Join(dir, c.File)
 		var data []byte
 		var err error
 		if c.Frames > 1 {
@@ -60,9 +80,7 @@ func main() {
 		if err != nil {
 			fail(fmt.Errorf("%s: %w", c.Role, err))
 		}
-		if err := os.WriteFile(path, data, 0o644); err != nil {
-			fail(err)
-		}
+		put(c.File, data)
 		files[c.Role] = c.File
 
 		// Read the file back, so the preview shows what was written.
@@ -94,13 +112,64 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	write(filepath.Join(dir, "install.inf"), inf)
-	write(filepath.Join(dir, "install.ps1"), sc.InstallPS1())
-	write(filepath.Join(dir, "uninstall.ps1"), sc.UninstallPS1())
+	installCmd, err := sc.InstallCmd()
+	if err != nil {
+		fail(err)
+	}
+	uninstallCmd, err := sc.UninstallCmd()
+	if err != nil {
+		fail(err)
+	}
+	for _, f := range []struct{ name, text string }{
+		{sc.InstallCmdFile(), installCmd},
+		{sc.UninstallCmdFile(), uninstallCmd},
+		{scheme.HowToFile, sc.HowTo("License: MIT, in LICENSE.txt.", "Source: "+homepage)},
+		{"install.inf", inf},
+		{"install.ps1", sc.InstallPS1()},
+		{"uninstall.ps1", sc.UninstallPS1()},
+		// Notepad on older Windows 10 shows LF-only text as one line.
+		{"LICENSE.txt", strings.ReplaceAll(strings.ReplaceAll(string(lic), "\r\n", "\n"), "\n", "\r\n")},
+	} {
+		put(f.name, []byte(f.text))
+	}
 	if err := sheet.Write(filepath.Join(*out, "preview.png"), rows, 1); err != nil {
 		fail(err)
 	}
-	fmt.Println("wrote", dir)
+	zipPath := filepath.Join(*out, strings.ReplaceAll(schemeName, " ", "-")+".zip")
+	if err := writeZip(zipPath, dir, shipped, time.Now()); err != nil {
+		fail(err)
+	}
+	fmt.Println("wrote", dir, "and", zipPath)
+}
+
+// writeZip packs the named files of dir into a zip at path, at its top
+// level. Explorer's Extract All already makes a folder named after the zip,
+// so the user opens that one folder and finds the installer in it.
+func writeZip(path, dir string, names []string, modified time.Time) (err error) {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}()
+	zw := zip.NewWriter(f)
+	for _, n := range names {
+		data, err := os.ReadFile(filepath.Join(dir, n))
+		if err != nil {
+			return err
+		}
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: n, Method: zip.Deflate, Modified: modified})
+		if err != nil {
+			return err
+		}
+		if _, err := w.Write(data); err != nil {
+			return err
+		}
+	}
+	return zw.Close()
 }
 
 // render draws one cursor (or one animation frame) at every size. Windows
@@ -118,12 +187,6 @@ func render(c art.Cursor, sizes []int, asPNG bool, t float64) curfmt.Cursor {
 		})
 	}
 	return cur
-}
-
-func write(path, text string) {
-	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-		fail(err)
-	}
 }
 
 func fail(err error) {

@@ -14,8 +14,9 @@ remote and the commit format.
   that it is not committed. A request to commit does not imply a push, and
   approval for one commit does not carry to later work.
 - Installing or applying cursors changes the user's system settings. Never run
-  `install.ps1`, `uninstall.ps1`, or `install.inf`, or write the cursor keys in
-  the registry, without the user's go-ahead for that run. `cmd/wincheck` only
+  `install.ps1`, `uninstall.ps1`, `install.inf`, or the `Install`/`Uninstall`
+  `.cmd` files, or write the cursor keys in the registry, without the user's
+  go-ahead for that run. `cmd/wincheck` only
   loads files into memory and is always safe to run.
 - Other people's cursors and images may be looked at for reference only. Never
   copy their files or pixels into the repository.

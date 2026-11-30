@@ -11,19 +11,29 @@ from 32 to 256 px.
 
 ## Install
 
-Get the scheme folder: download `Crisp-Black.zip` from a release and extract
-it, or [build it](#build) into `dist/Crisp Black/`. Then pick one:
+1. Download `Crisp-Black.zip` from the latest release.
+2. Right-click it and choose Extract All.
+3. In the extracted folder, double-click **Install Crisp Black**. If Windows
+   asks whether to run it, allow it.
 
-- **Per user, no admin, applies at once.** Run `install.ps1` from the
-  scheme folder. `uninstall.ps1` removes it again. If the scheme is the active
-  one, the uninstaller first resets your cursors to the Windows default.
-- **Classic.** Right-click `install.inf` and choose Install. On Windows 11
-  that is under "Show more options". Then open Mouse Properties, go to
-  Pointers, pick "Crisp Black" and press OK.
+It needs no admin rights, and the cursors change at once. To go back,
+double-click **Uninstall Crisp Black**: if the scheme is in use, it first puts
+back the Windows default cursors. `How to install.txt` in the folder says the
+same.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File "dist\Crisp Black\install.ps1"
-```
+Other ways, from the same folder:
+
+- **Classic.** Right-click `install.inf` and choose Install; on Windows 11
+  that is under "Show more options". Allow the admin prompt. Then open Mouse
+  Properties (Windows+R, `main.cpl`), go to Pointers, pick "Crisp Black" and
+  press OK.
+- **PowerShell.** The double-click files run these scripts, which Windows does
+  not run on a double-click by itself:
+
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\install.ps1
+  powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
+  ```
 
 ## Roles
 
@@ -82,8 +92,12 @@ Requires Go only, with the standard library and no other modules.
 go run ./cmd/build -out dist
 ```
 
-The build writes the scheme to `dist/Crisp Black/` and a sheet of the
-written files, read back, to `dist/preview.png`. `dist/` is not committed.
+Run it from the repository root. It writes the scheme folder to
+`dist/Crisp Black/`: the cursors, the installers, `How to install.txt` and the
+license as `LICENSE.txt`. It packs those files into the release zip,
+`dist/Crisp-Black.zip`, at its top level, since Extract All makes the folder.
+It also writes a sheet of the written files, read back, to `dist/preview.png`.
+`dist/` is not committed.
 
 Other tools:
 

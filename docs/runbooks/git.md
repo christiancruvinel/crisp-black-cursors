@@ -68,6 +68,6 @@ Run `git diff --check` before committing.
 
 ## Releases
 
-The built scheme is not committed. To publish one, build it, zip the
-`dist/Crisp Black` folder as `Crisp-Black.zip`, and attach the zip to a GitHub
-release tagged with a version, such as `v1.0.0`.
+The built scheme is not committed. To publish one, run the checks in
+`AGENTS.md` on a clean `main`, then attach `dist/Crisp-Black.zip`, which the
+build writes, to a GitHub release tagged with a version, such as `v1.0.0`.
