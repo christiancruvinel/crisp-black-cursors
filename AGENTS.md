@@ -45,5 +45,6 @@ go run ./cmd/wincheck -sheet dist/windows.png -sizes 32,40,48,56,64,72,80,96,112
 
 `gofmt -l .` must print nothing, and `wincheck` must load every file at every
 size. Then render the changed cursors with `cmd/preview` and look at them.
-When the art changes, redraw the README's sheet with
-`go run ./cmd/preview -out docs/preview.png`, so it shows what the build makes.
+When the art changes, redraw the README's pictures with
+`go run ./cmd/readme -out docs`, so they show what the build makes;
+`go test ./...` fails until they match.

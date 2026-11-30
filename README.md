@@ -1,144 +1,169 @@
-# Crisp Black cursors
+<div align="center">
 
-A Windows 10/11 cursor scheme with Windows shapes and Mac-style rendering. Most
-cursors are a black shape with a white edge and a soft shadow. The hands (Link,
-Location and Person Select) are white with a black outline, as on Windows and
-the Mac. Either way, every cursor stays visible on white, black, gray and
-dark-theme surfaces. All 17 roles in Mouse Properties are covered, at 13 sizes
-from 32 to 256 px.
+# Crisp Black
 
-![Every cursor at 32, 48, 64 and 96 px on white, black, gray and dark gray](docs/preview.png)
+**A sharp, high-resolution cursor scheme for Windows 10 and 11.**<br>
+Familiar Windows shapes with smooth, Mac-like rendering, easy to see on any background.
+
+[![Latest release](https://img.shields.io/github/v/release/christiancruvinel/crisp-black-cursors?style=flat-square&label=release&color=1f2328)](https://github.com/christiancruvinel/crisp-black-cursors/releases/latest)
+[![MIT license](https://img.shields.io/github/license/christiancruvinel/crisp-black-cursors?style=flat-square&color=1f2328)](LICENSE)
+[![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-1f2328?style=flat-square)](#install)
+
+<br>
+
+<img src="docs/hero.png" width="800" alt="Nine Crisp Black cursors, from the arrow to the unavailable sign, on a light band and again on a dark band">
+
+<br>
+<br>
+
+**[Download Crisp-Black.zip](https://github.com/christiancruvinel/crisp-black-cursors/releases/latest/download/Crisp-Black.zip)**
+&nbsp;·&nbsp; [Install](#install)
+&nbsp;·&nbsp; [All 17 cursors](#all-17-cursors)
+&nbsp;·&nbsp; [Build from source](#build-from-source)
+
+</div>
+
+## Highlights
+
+- **Sharp at every scaling.** Each cursor has an exact size for every display scaling from 100 % to 300 %: 13 sizes from 32 to 256 px, or 11 for the two animated ones. At the standard pointer size, Windows doesn't have to stretch them into a blur.
+- **Easy to see anywhere.** Black shapes with a white edge and a soft shadow stand out on white pages, dark themes and busy photos alike. The hands are white with a black outline, like the Windows and Mac hands.
+- **Out of the way when it matters.** The text cursor and the crosshair are one pixel thin at everyday sizes, so they don't cover the letter or pixel you're aiming at.
+- **Complete.** All 17 pointers in Mouse Properties are covered, including the two newest, Location Select and Person Select.
+- **One double-click to install.** No admin rights, no restart, and one double-click to go back.
+- **Drawn in code.** Every cursor is built from shapes in Go, with no image editor and no dependencies, and checked with Windows' own cursor loader.
 
 ## Install
 
-1. Download `Crisp-Black.zip` from the latest release.
-2. Right-click it and choose Extract All.
-3. In the extracted folder, double-click **Install Crisp Black**. If Windows
-   asks whether to run it, allow it.
+1. Download **[Crisp-Black.zip](https://github.com/christiancruvinel/crisp-black-cursors/releases/latest/download/Crisp-Black.zip)** from the [latest release](https://github.com/christiancruvinel/crisp-black-cursors/releases/latest).
+2. Right-click the zip and choose **Extract All**.
+3. Open the extracted folder and double-click **Install Crisp Black**. If Windows asks whether to run it, allow it.
 
-It needs no admin rights, and the cursors change at once. To go back,
-double-click **Uninstall Crisp Black**: if the scheme is in use, it first puts
-back the Windows default cursors. `How to install.txt` in the folder says the
-same.
+Your cursors change at once.
 
-Other ways, from the same folder:
+> [!TIP]
+> To go back, double-click **Uninstall Crisp Black**. If Crisp Black is in use, it puts the Windows default cursors back first.
+>
+> To update, run **Install Crisp Black** from a newer zip. There's no need to uninstall first.
 
-- **Classic.** Right-click `install.inf` and choose Install; on Windows 11
-  that is under "Show more options". Allow the admin prompt. Then open Mouse
-  Properties (Windows+R, `main.cpl`), go to Pointers, pick "Crisp Black" and
-  press OK.
-- **PowerShell.** The double-click files run these scripts, which Windows does
-  not run on a double-click by itself:
+<details>
+<summary><b>What's in the zip, and other ways to install</b></summary>
+<br>
+
+```text
+Crisp-Black/
+├── Install Crisp Black.cmd      double-click to install
+├── Uninstall Crisp Black.cmd    double-click to remove
+├── How to install.txt           every way to install, step by step
+├── install.inf                  classic right-click Install
+├── install.ps1, uninstall.ps1   the scripts the double-click files run
+├── 15 .cur and 2 .ani files     the cursors
+└── LICENSE.txt
+```
+
+- **Classic.** Right-click `install.inf` and choose **Install** (on Windows 11, under **Show more options**), then allow the admin prompt. Open Mouse Properties (Windows + R, `main.cpl`), go to **Pointers**, pick **Crisp Black** and press **OK**.
+- **PowerShell.** From the extracted folder:
 
   ```powershell
   powershell -ExecutionPolicy Bypass -File .\install.ps1
   powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
   ```
 
-## Roles
+  The double-click files run these same scripts, because Windows doesn't run a `.ps1` file on a double-click by itself.
 
-| Mouse Properties      | Registry      | File              |
-| --------------------- | ------------- | ----------------- |
-| Normal Select         | `Arrow`       | `pointer.cur`     |
-| Help Select           | `Help`        | `help.cur`        |
-| Working in Background | `AppStarting` | `working.ani`     |
-| Busy                  | `Wait`        | `busy.ani`        |
-| Precision Select      | `Crosshair`   | `precision.cur`   |
-| Text Select           | `IBeam`       | `text.cur`        |
-| Handwriting           | `NWPen`       | `handwriting.cur` |
-| Unavailable           | `No`          | `unavailable.cur` |
-| Vertical Resize       | `SizeNS`      | `resize-ns.cur`   |
-| Horizontal Resize     | `SizeWE`      | `resize-we.cur`   |
-| Diagonal Resize 1     | `SizeNWSE`    | `resize-nwse.cur` |
-| Diagonal Resize 2     | `SizeNESW`    | `resize-nesw.cur` |
-| Move                  | `SizeAll`     | `move.cur`        |
-| Alternate Select      | `UpArrow`     | `alternate.cur`   |
-| Link Select           | `Hand`        | `link.cur`        |
-| Location Select       | `Pin`         | `location.cur`    |
-| Person Select         | `Person`      | `person.cur`      |
+</details>
+
+## All 17 cursors
+
+|                                                                       | Mouse Properties      | File              | Registry value |
+| :-------------------------------------------------------------------: | --------------------- | ----------------- | -------------- |
+| <img src="docs/cursors/pointer.png" width="32" height="32" alt="Normal Select">     | Normal Select         | `pointer.cur`     | `Arrow`        |
+| <img src="docs/cursors/help.png" width="32" height="32" alt="Help Select">        | Help Select           | `help.cur`        | `Help`         |
+| <img src="docs/cursors/working.png" width="32" height="32" alt="Working in Background">     | Working in Background | `working.ani`     | `AppStarting`  |
+| <img src="docs/cursors/busy.png" width="32" height="32" alt="Busy">        | Busy                  | `busy.ani`        | `Wait`         |
+| <img src="docs/cursors/precision.png" width="32" height="32" alt="Precision Select">   | Precision Select      | `precision.cur`   | `Crosshair`    |
+| <img src="docs/cursors/text.png" width="32" height="32" alt="Text Select">        | Text Select           | `text.cur`        | `IBeam`        |
+| <img src="docs/cursors/handwriting.png" width="32" height="32" alt="Handwriting"> | Handwriting           | `handwriting.cur` | `NWPen`        |
+| <img src="docs/cursors/unavailable.png" width="32" height="32" alt="Unavailable"> | Unavailable           | `unavailable.cur` | `No`           |
+| <img src="docs/cursors/resize-ns.png" width="32" height="32" alt="Vertical Resize">   | Vertical Resize       | `resize-ns.cur`   | `SizeNS`       |
+| <img src="docs/cursors/resize-we.png" width="32" height="32" alt="Horizontal Resize">   | Horizontal Resize     | `resize-we.cur`   | `SizeWE`       |
+| <img src="docs/cursors/resize-nwse.png" width="32" height="32" alt="Diagonal Resize 1"> | Diagonal Resize 1     | `resize-nwse.cur` | `SizeNWSE`     |
+| <img src="docs/cursors/resize-nesw.png" width="32" height="32" alt="Diagonal Resize 2"> | Diagonal Resize 2     | `resize-nesw.cur` | `SizeNESW`     |
+| <img src="docs/cursors/move.png" width="32" height="32" alt="Move">        | Move                  | `move.cur`        | `SizeAll`      |
+| <img src="docs/cursors/alternate.png" width="32" height="32" alt="Alternate Select">   | Alternate Select      | `alternate.cur`   | `UpArrow`      |
+| <img src="docs/cursors/link.png" width="32" height="32" alt="Link Select">        | Link Select           | `link.cur`        | `Hand`         |
+| <img src="docs/cursors/location.png" width="32" height="32" alt="Location Select">    | Location Select       | `location.cur`    | `Pin`          |
+| <img src="docs/cursors/person.png" width="32" height="32" alt="Person Select">      | Person Select         | `person.cur`      | `Person`       |
+
+<details>
+<summary><b>Every cursor at 32, 48, 64 and 96 px on four backgrounds</b></summary>
+<br>
+
+<img src="docs/preview.png" alt="Every Crisp Black cursor at 32, 48, 64 and 96 px on white, black, gray and dark gray">
+
+</details>
 
 ## Cursors no scheme can change
 
-A Windows cursor scheme replaces the 17 roles above and nothing else. Apps
-also show cursors of their own, and those look the same with this scheme,
-any other scheme, or none:
+Some cursors belong to apps, not to Windows, and look the same with any cursor scheme:
 
 - the open and closed hands for dragging a page, a map or a picture;
-- the arrow pointing up and to the right in a text margin or beside line
-  numbers, which selects a whole line, as in Word and code editors;
-- zoom, copy, paint, eyedropper and other tool cursors in image, PDF and
-  office apps.
+- the arrow that points up and to the right in a text margin or beside line numbers, which selects a whole line, as in Word and code editors;
+- zoom, copy, paint, eyedropper and other tool cursors in image, PDF and office apps.
 
-Why:
+<details>
+<summary><b>Why</b></summary>
+<br>
 
-- Windows defines only these 17 roles. An app that needs another kind of
-  cursor ships its own image and shows it directly. To Windows that cursor
-  is just a picture with no role, so there is nothing to put in its place.
-- Web pages can ask for about 35 kinds of cursor, such as `grab`, `zoom-in`
-  and `copy`. Browsers use the scheme for the kinds Windows has and draw the
-  rest from their own images.
-- A new role in Windows would only reach apps written to use it; existing
-  apps would keep showing their own images.
+- Windows defines only the 17 pointers above. An app that needs another kind of cursor ships its own image and shows it directly. To Windows that cursor is just a picture with no role, so a scheme has nothing to put in its place.
+- Web pages can ask for about 35 kinds of cursor, such as `grab`, `zoom-in` and `copy`. Browsers use the scheme for the kinds Windows has and draw the rest from their own images.
+- A new pointer in Windows would reach only apps written to use it; existing apps would keep showing their own images.
 
-Many of these images exist only at 32 px. At 125 % scaling and above,
-Windows stretches them, so they look blurry or blocky next to the scheme's
-cursors, which come in an exact size for each scaling.
+Many of these images exist only at 32 px. At 125 % scaling and above, Windows stretches them, so they look blurry or blocky next to Crisp Black, which has an exact size for each scaling.
 
-## Build
+</details>
 
-Requires Go only, with the standard library and no other modules.
+## Build from source
+
+You need [Go](https://go.dev/dl/) 1.26 or later and nothing else: the project uses only Go's standard library. From the repository root:
 
 ```powershell
 go run ./cmd/build -out dist
 ```
 
-Run it from the repository root. It writes the scheme folder to
-`dist/Crisp Black/`: the cursors, the installers, `How to install.txt` and the
-license as `LICENSE.txt`. It packs those files into the release zip,
-`dist/Crisp-Black.zip`, at its top level, since Extract All makes the folder.
-It also writes a sheet of the written files, read back, to `dist/preview.png`.
-`dist/` is not committed.
+This writes the scheme folder to `dist/Crisp Black/` and packs it into the release zip, `dist/Crisp-Black.zip`. It also writes `dist/preview.png`, a sheet of the written files read back. `dist/` is not committed.
 
-Other tools:
+| Command                                                                  | What it does                                                                                                                   |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `go test ./...`                                                          | Tests the drawings, the file formats, the installers and the README's pictures.                                                |
+| `go run ./cmd/preview -out p.png -sizes 32,48 -zoom 4 -only Arrow,IBeam` | Renders cursors straight to a sheet, for design work. Add `-anim` to show animation frames.                                    |
+| `go run ./cmd/readme -out docs`                                          | Redraws the README's pictures. Run it whenever the art changes; `go test` fails until you do.                                  |
+| `go run ./cmd/inspect -sheet s.png <files>`                              | Lists what is inside any `.cur` or `.ani` file, and draws it.                                                                  |
+| `go run ./cmd/wincheck -sheet w.png -sizes 32,40,48 <files>`             | Asks Windows itself to load each file at each size, and reports the hotspot and draws the result. It only reads; it changes no settings. |
 
-- `go run ./cmd/preview -out p.png -sizes 32,48 -zoom 4 -only Arrow,IBeam`
-  renders the art straight to a sheet. Add `-anim` to show animation frames.
-  With no size flags it draws the README's sheet:
-  `go run ./cmd/preview -out docs/preview.png`.
-- `go run ./cmd/inspect -sheet s.png <files>` lists what is inside any
-  `.cur` or `.ani` file and draws it.
-- `go run ./cmd/wincheck -sheet w.png -sizes 32,40,48 <files>` asks Windows
-  itself to load each file at each size. It reports the hotspot and draws the
-  cursor as Windows renders it. It only loads files into memory and changes
-  no settings.
-- `go test ./...` runs the file format and scheme tests.
+<details>
+<summary><b>How it works</b></summary>
 
-## Layout
+### Layout
 
-- `art/` holds the drawings. Every cursor is a set of signed distance fields
-  in a 32-unit design space. `cursors.go` has one function per role. Edges
-  and stroke widths snap to whole pixels at each size, so straight edges stay
-  crisp. The white edge is an exact offset of the black shape, and the hand's
-  black outline is an exact offset of its white shape.
-- `curfmt/` reads and writes `.cur` and `.ani`.
-- `scheme/` holds the role list and generates `install.inf` and the scripts.
-- `sheet/` draws contact sheets.
+- `art/` holds the drawings. Every cursor is a set of signed distance fields in a 32-unit design space, and `cursors.go` has one function per pointer. Edges and stroke widths snap to whole pixels at each size, so straight edges stay crisp. The white edge is an exact offset of the black shape, and the hands' black outline is an exact offset of their white shape.
+- `curfmt/` reads and writes `.cur` and `.ani` files.
+- `scheme/` holds the list of pointers and generates the installers and `How to install.txt`.
+- `sheet/` draws contact sheets, and `cmd/` holds the commands above.
 
-## How Windows loads cursors
+### How Windows loads cursors
 
-These rules were measured with `LoadImageW` on Windows 11, and the build
-follows them:
+These rules were measured with `LoadImageW` on Windows 11, and the build follows them:
 
-- Windows takes the entry nearest the size it needs and rescales it, which
-  blurs. The scheme ships exact sizes for 100 to 250 % scaling:
-  32, 40, 48, 56, 64, 72, 80 and 96 px. It also ships 112, 128, 160, 192
-  and 256 px for larger pointer sizes.
-- A file must not mix bitmap and PNG entries, or Windows ignores the PNG
-  ones. Static cursors are all bitmaps, like Windows' own files.
-- An `.ani` frame fails to load when its bytes outside its largest entry
-  reach about 64 KiB. Animation frames are PNG with a lighter size list.
-  The build fails if a frame goes over a 56 KiB budget.
+- Windows takes the entry nearest the size it needs and rescales it, which blurs. The scheme ships exact sizes for 100 to 300 % scaling: 32, 40, 48, 56, 64, 72, 80 and 96 px. For larger pointer sizes, the static cursors also ship 112, 128, 160, 192 and 256 px, and the animated ones 128, 192 and 256 px.
+- A file must not mix bitmap and PNG entries, or Windows ignores the PNG ones. Static cursors are all bitmaps, like Windows' own files.
+- An `.ani` frame fails to load when its bytes outside its largest entry reach about 64 KiB. Animation frames are PNG with a lighter size list, and the build fails if a frame goes over a 56 KiB budget.
+
+### Working on the project
+
+[AGENTS.md](AGENTS.md) lists the working rules and the checks to run, and [the Git runbook](docs/runbooks/git.md) covers commits and releases.
+
+</details>
 
 ## License
 
-MIT, in [LICENSE](LICENSE). It covers the code and the cursors it builds.
+[MIT](LICENSE), covering both the code and the cursors it builds.
