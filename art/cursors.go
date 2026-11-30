@@ -141,27 +141,33 @@ func spinner(c Vec, r, hw, t float64) (track, arc Shape) {
 	return Ring(c, r, hw), Arc(c, r, deg(tail-90), deg(head-90), hw)
 }
 
-// Location and Person Select are link cursors in Windows: a smaller hand
-// with a badge at its lower right.
-const badgeHand = 0.8
+// Location and Person Select are link cursors with a badge at the palm's
+// lower right. They draw the Link Select hand at full size, moved left, so
+// all three hands match; Windows shrinks the hand instead, which leaves room
+// for a bigger badge. The badge overlaps the palm's edge a little and is
+// drawn in front of it, with its white edge between them. badgeTip keeps the
+// thumb clear of the canvas's left edge, and the badges stay clear of its
+// right edge, at every size. Badge centers sit on pixel centers, so the
+// pin's hole and the person's head stay symmetric.
+var badgeTip = V(9.7, 2.6)
 
 func drawPin(g Grid, _ float64) Glyph {
-	layers, hot := hand(g, badgeHand, V(8.6, 2.6))
-	c := V(23.2, 19.6)
-	pin := SmoothUnion(0.8,
-		Circle(c, 4.0),
-		Polygon(V(c.X-3.0, c.Y+2.4), V(c.X+3.0, c.Y+2.4), V(c.X, c.Y+8.8)),
+	layers, hot := hand(g, badgeTip)
+	c := V(g.Mid(25.6), g.Mid(19.4))
+	pin := SmoothUnion(0.65,
+		Circle(c, 3.3),
+		Polygon(V(c.X-2.5, c.Y+2.0), V(c.X+2.5, c.Y+2.0), V(c.X, c.Y+7.3)),
 	)
 	layers = append(layers, inked(g, pin)...)
-	layers = append(layers, Layer{Circle(c, 1.5), White})
+	layers = append(layers, Layer{Circle(c, 1.25), White})
 	return Glyph{Layers: layers, Hot: hot}
 }
 
 func drawPerson(g Grid, _ float64) Glyph {
-	layers, hot := hand(g, badgeHand, V(8.6, 2.6))
-	cx := 23.2
-	head := Circle(V(cx, 18.6), 2.55)
-	body := Box(cx-5.0, 22.5, cx+5.0, 28.6, 3.4)
+	layers, hot := hand(g, badgeTip)
+	cx := g.Mid(24.8)
+	head := Circle(V(cx, 19.6), 2.2)
+	body := Box(cx-4.2, 23.0, cx+4.2, 28.3, 2.9)
 	layers = append(layers,
 		Layer{Grow(Union(head, body), halo(g)), White},
 		Layer{head, Black}, Layer{body, Black},
@@ -312,32 +318,37 @@ func drawUp(g Grid, _ float64) Glyph {
 var handTip = V(10.9, 2.6)
 
 func drawHand(g Grid, _ float64) Glyph {
-	layers, hot := hand(g, 1, handTip)
+	layers, hot := hand(g, handTip)
 	return Glyph{Layers: layers, Hot: hot}
 }
 
-// hand draws the pointing hand, scaled by k, with the top of the index
-// finger's white at at. Like the link cursors of Windows and the Mac, it is
-// white with a black outline. It returns the layers and the hotspot.
+// hand draws the pointing hand with the top of the index finger's white at
+// at. Like the link cursors of Windows and the Mac, it is white with a black
+// outline. Link, Location and Person Select all draw this same hand. It
+// returns the layers and the hotspot.
 //
 // The fingers are columns with their sides on pixel edges, so the outline
 // and the black lines between the fingers stay crisp at small sizes. Lengths
-// below are in hand units: design units at k = 1, measured from the
-// fingertip.
-func hand(g Grid, k float64, at Vec) ([]Layer, Vec) {
+// below are in design units, measured from the fingertip.
+func hand(g Grid, at Vec) ([]Layer, Vec) {
 	// The index finger is an odd number of pixels wide and centered on a
 	// pixel, so the hotspot pixel is the middle of its top row.
-	wi := g.OddPx(3.1 * k)
+	wi := g.OddPx(2.45)
 	at = V(g.Mid(at.X), g.Edge(at.Y))
-	u := func(x, y float64) Vec { return at.Add(V(x, y).Mul(k)) }
-	y := func(v float64) float64 { return at.Y + v*k }
+	u := func(x, y float64) Vec { return at.Add(V(x, y)) }
+	y := func(v float64) float64 { return at.Y + v }
 
-	// Column edges, left to right: index, middle, ring, little.
+	// Column edges, left to right: index, middle, ring, little. As in the
+	// Windows hand, the four fingers are about equally wide: each folded
+	// finger's column holds the line on its left plus about the index
+	// finger's width. Every edge is measured from x1, so rounding does not
+	// add up across the hand.
 	x0 := at.X - wi/2
 	x1 := at.X + wi/2
-	x2 := g.Edge(x1 + 2.9*k)
-	x3 := g.Edge(x2 + 2.8*k)
-	x4 := g.Edge(x3 + 2.5*k)
+	pitch := 3.2
+	x2 := g.Edge(x1 + pitch)
+	x3 := g.Edge(x1 + 2*pitch)
+	x4 := g.Edge(x1 + 3*pitch)
 	finger := func(a, b, top float64) Shape {
 		return Box(a, g.Edge(y(top)), b, y(14), (b-a)/2)
 	}
@@ -348,29 +359,30 @@ func hand(g Grid, k float64, at Vec) ([]Layer, Vec) {
 		Box(x0, y(10), x4, y(16), 0),
 		// Taller than twice its corner radius, so its right side is
 		// straight down to the corner.
-		Box(x0, y(10), x4, bottom, 5.0*k),
+		Box(x0, y(10), x4, bottom, 5.0),
 	)
 	// The thumb is long and points up and to the left, like the Windows
 	// hand's; its underside runs straight down to the heel of the hand.
-	tr := 1.5 * k
+	tr := 1.5
 	heel := func(x float64) Vec { return V(u(x, 0).X, bottom-tr) }
 	thumb := Grow(Polygon(u(-5.6, 12.6), u(-0.4, 15.6), heel(2.6), heel(0.6)), tr)
 	whole := Union(
+		// The folded fingers' tops step down as in the Windows hand.
 		finger(x0, x1, 0),
-		finger(x1, x2, 6.2),
-		finger(x2, x3, 7.0),
-		finger(x3, x4, 8.6),
+		finger(x1, x2, 5.6),
+		finger(x2, x3, 6.3),
+		finger(x3, x4, 7.1),
 		palm, thumb,
 	)
 
 	// Black lines between the fingers, each on the left side of the finger
 	// to its right, running from the fingertip into the knuckles.
-	lw := g.Px(0.75 * k)
+	lw := g.Px(0.75)
 	line := func(x, top, end float64) Shape { return Box(x, y(top), x+lw, g.Edge(y(end)), 0) }
 	lines := Intersect(Union(
-		line(x1, 5, 12.4),
-		line(x2, 6, 12.9),
-		line(x3, 7.5, 13.3),
+		line(x1, 4.5, 11.8),
+		line(x2, 5.2, 12.1),
+		line(x3, 6.0, 12.4),
 	), whole)
 
 	// The outline is whole pixels, drawn outside the white: one at 32, two
