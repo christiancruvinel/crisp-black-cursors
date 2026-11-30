@@ -47,6 +47,33 @@ powershell -ExecutionPolicy Bypass -File "dist\Crisp Black\install.ps1"
 | Location Select       | `Pin`         | `location.cur`    |
 | Person Select         | `Person`      | `person.cur`      |
 
+## Cursors no scheme can change
+
+A Windows cursor scheme replaces the 17 roles above and nothing else. Apps
+also show cursors of their own, and those look the same with this scheme,
+any other scheme, or none:
+
+- the open and closed hands for dragging a page, a map or a picture;
+- the arrow pointing up and to the right in a text margin or beside line
+  numbers, which selects a whole line, as in Word and code editors;
+- zoom, copy, paint, eyedropper and other tool cursors in image, PDF and
+  office apps.
+
+Why:
+
+- Windows defines only these 17 roles. An app that needs another kind of
+  cursor ships its own image and shows it directly. To Windows that cursor
+  is just a picture with no role, so there is nothing to put in its place.
+- Web pages can ask for about 35 kinds of cursor, such as `grab`, `zoom-in`
+  and `copy`. Browsers use the scheme for the kinds Windows has and draw the
+  rest from their own images.
+- A new role in Windows would only reach apps written to use it; existing
+  apps would keep showing their own images.
+
+Many of these images exist only at 32 px. At 125 % scaling and above,
+Windows stretches them, so they look blurry or blocky next to the scheme's
+cursors, which come in an exact size for each scaling.
+
 ## Build
 
 Requires Go only, with the standard library and no other modules.
