@@ -1,0 +1,37 @@
+# See https://docs.github.com/get-started/getting-started-with-git/ignoring-files for more about ignoring files.
+
+# Build output. Releases carry the built scheme; the preview sheet stays for
+# the README.
+/dist/*
+!/dist/preview.png
+
+# Archives: release zips, and other people's cursor packs, which are never
+# part of this repository.
+*.zip
+
+# Local tool output
+/.local
+*.log
+
+# Local secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Claude Code's personal settings and worktrees
+.claude/settings.local.json
+.claude/worktrees/
+
+# IDEs and editors
+.idea/
+.vscode/
+.history/*
+
+# System files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Private local notes
+zzz.md

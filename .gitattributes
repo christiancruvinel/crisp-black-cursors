@@ -1,0 +1,13 @@
+# Store text with LF and check it out with LF on every platform, overriding
+# Git for Windows' system-wide core.autocrlf.
+* text=auto eol=lf
+
+# Windows scripts keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.png binary
+*.cur binary
+*.ani binary
+*.ico binary
+*.zip binary

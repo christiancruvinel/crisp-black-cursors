@@ -1,0 +1,94 @@
+# Crisp Black cursors
+
+A Windows 10/11 cursor scheme with Windows shapes and Mac-style rendering. Most
+cursors are a black shape with a white edge and a soft shadow. The hands (Link,
+Location and Person Select) are white with a black outline, as on Windows and
+the Mac. Either way, every cursor stays visible on white, black, gray and
+dark-theme surfaces. All 17 roles in Mouse Properties are covered, at 13 sizes
+from 32 to 256 px.
+
+![Every cursor at 32, 48, 64 and 96 px on white, black, gray and dark gray](dist/preview.png)
+
+## Install
+
+Get the scheme folder: download `Crisp-Black.zip` from a release and extract
+it, or [build it](#build) into `dist/Crisp Black/`. Then pick one:
+
+- **Per user, no admin, applies at once.** Run `install.ps1` from the
+  scheme folder. `uninstall.ps1` removes it again. If the scheme is the active
+  one, the uninstaller first resets your cursors to the Windows default.
+- **Classic.** Right-click `install.inf` and choose Install. On Windows 11
+  that is under "Show more options". Then open Mouse Properties, go to
+  Pointers, pick "Crisp Black" and press OK.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "dist\Crisp Black\install.ps1"
+```
+
+## Roles
+
+| Mouse Properties      | Registry      | File              |
+| --------------------- | ------------- | ----------------- |
+| Normal Select         | `Arrow`       | `pointer.cur`     |
+| Help Select           | `Help`        | `help.cur`        |
+| Working in Background | `AppStarting` | `working.ani`     |
+| Busy                  | `Wait`        | `busy.ani`        |
+| Precision Select      | `Crosshair`   | `precision.cur`   |
+| Text Select           | `IBeam`       | `text.cur`        |
+| Handwriting           | `NWPen`       | `handwriting.cur` |
+| Unavailable           | `No`          | `unavailable.cur` |
+| Vertical Resize       | `SizeNS`      | `resize-ns.cur`   |
+| Horizontal Resize     | `SizeWE`      | `resize-we.cur`   |
+| Diagonal Resize 1     | `SizeNWSE`    | `resize-nwse.cur` |
+| Diagonal Resize 2     | `SizeNESW`    | `resize-nesw.cur` |
+| Move                  | `SizeAll`     | `move.cur`        |
+| Alternate Select      | `UpArrow`     | `alternate.cur`   |
+| Link Select           | `Hand`        | `link.cur`        |
+| Location Select       | `Pin`         | `location.cur`    |
+| Person Select         | `Person`      | `person.cur`      |
+
+## Build
+
+Requires Go only, with the standard library and no other modules.
+
+```powershell
+go run ./cmd/build -out dist
+```
+
+Other tools:
+
+- `go run ./cmd/preview -out p.png -sizes 32,48 -zoom 4 -only Arrow,IBeam`
+  renders the art straight to a sheet. Add `-anim` to show animation frames.
+- `go run ./cmd/inspect -sheet s.png <files>` lists what is inside any
+  `.cur` or `.ani` file and draws it.
+- `go run ./cmd/wincheck -sheet w.png -sizes 32,40,48 <files>` asks Windows
+  itself to load each file at each size. It reports the hotspot and draws the
+  cursor as Windows renders it. It only loads files into memory and changes
+  no settings.
+- `go test ./...` runs the file format and scheme tests.
+
+## Layout
+
+- `art/` holds the drawings. Every cursor is a set of signed distance fields
+  in a 32-unit design space. `cursors.go` has one function per role. Edges
+  and stroke widths snap to whole pixels at each size, so straight edges stay
+  crisp. The white edge is an exact offset of the black shape, and the hand's
+  black outline is an exact offset of its white shape.
+- `curfmt/` reads and writes `.cur` and `.ani`.
+- `scheme/` holds the role list and generates `install.inf` and the scripts.
+- `sheet/` draws contact sheets.
+
+## How Windows loads cursors
+
+These rules were measured with `LoadImageW` on Windows 11, and the build
+follows them:
+
+- Windows takes the entry nearest the size it needs and rescales it, which
+  blurs. The scheme ships exact sizes for 100 to 250 % scaling:
+  32, 40, 48, 56, 64, 72, 80 and 96 px. It also ships 112, 128, 160, 192
+  and 256 px for larger pointer sizes.
+- A file must not mix bitmap and PNG entries, or Windows ignores the PNG
+  ones. Static cursors are all bitmaps, like Windows' own files.
+- An `.ani` frame fails to load when its bytes outside its largest entry
+  reach about 64 KiB. Animation frames are PNG with a lighter size list.
+  The build fails if a frame goes over a 56 KiB budget.
