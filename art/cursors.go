@@ -144,11 +144,11 @@ func spinner(c Vec, r, hw, t float64) (track, arc Shape) {
 // Location and Person Select are link cursors with a badge at the palm's
 // lower right. They draw the Link Select hand at full size, moved left, so
 // all three hands match; Windows shrinks the hand instead, which leaves room
-// for a bigger badge. The badge overlaps the palm's edge a little and is
-// drawn in front of it, with its white edge between them. badgeTip keeps the
-// thumb clear of the canvas's left edge, and the badges stay clear of its
-// right edge, at every size. Badge centers sit on pixel centers, so the
-// pin's hole and the person's head stay symmetric.
+// for a bigger badge. The badge sits off the palm's round lower corner, and
+// where the two touch it is drawn in front, with its white edge between
+// them. badgeTip keeps the thumb clear of the canvas's left edge, and the
+// badges stay clear of its right edge, at every size. Badge centers sit on
+// pixel centers, so the pin's hole and the person's head stay symmetric.
 var badgeTip = V(9.7, 2.6)
 
 func drawPin(g Grid, _ float64) Glyph {
@@ -327,72 +327,69 @@ func drawHand(g Grid, _ float64) Glyph {
 // outline. Link, Location and Person Select all draw this same hand. It
 // returns the layers and the hotspot.
 //
-// The fingers are columns with their sides on pixel edges, so the outline
-// and the black lines between the fingers stay crisp at small sizes. Lengths
-// below are in design units, measured from the fingertip.
+// It is proportioned like the Windows hand: fingers two units wide with a
+// line between each pair, the folded fingers' tops 4.5, 5 and 6 units below
+// the fingertip, the palm from 10 units down, and a wedge-shaped thumb. Its
+// bottom is flat, with a wide round corner on the little finger's side.
 func hand(g Grid, at Vec) ([]Layer, Vec) {
-	// The index finger is an odd number of pixels wide and centered on a
-	// pixel, so the hotspot pixel is the middle of its top row.
-	wi := g.OddPx(2.45)
-	at = V(g.Mid(at.X), g.Edge(at.Y))
-	u := func(x, y float64) Vec { return at.Add(V(x, y)) }
-	y := func(v float64) float64 { return at.Y + v }
-
-	// Column edges, left to right: index, middle, ring, little. As in the
-	// Windows hand, the four fingers are about equally wide: each folded
-	// finger's column holds the line on its left plus about the index
-	// finger's width. Every edge is measured from x1, so rounding does not
-	// add up across the hand.
-	x0 := at.X - wi/2
-	x1 := at.X + wi/2
-	pitch := 3.2
-	x2 := g.Edge(x1 + pitch)
-	x3 := g.Edge(x1 + 2*pitch)
-	x4 := g.Edge(x1 + 3*pitch)
-	finger := func(a, b, top float64) Shape {
-		return Box(a, g.Edge(y(top)), b, y(14), (b-a)/2)
-	}
-	// The bottom sits on a pixel edge; the palm and the thumb share it. It
-	// is round on the little-finger side, like the Windows hand.
-	bottom := g.Edge(y(21.5))
-	palm := Union(
-		Box(x0, y(10), x4, y(16), 0),
-		// Taller than twice its corner radius, so its right side is
-		// straight down to the corner.
-		Box(x0, y(10), x4, bottom, 5.0),
-	)
-	// The thumb is long and points up and to the left, like the Windows
-	// hand's; its underside runs straight down to the heel of the hand.
-	tr := 1.5
-	heel := func(x float64) Vec { return V(u(x, 0).X, bottom-tr) }
-	thumb := Grow(Polygon(u(-5.6, 12.6), u(-0.4, 15.6), heel(2.6), heel(0.6)), tr)
-	whole := Union(
-		// The folded fingers' tops step down as in the Windows hand.
-		finger(x0, x1, 0),
-		finger(x1, x2, 5.6),
-		finger(x2, x3, 6.3),
-		finger(x3, x4, 7.1),
-		palm, thumb,
-	)
-
-	// Black lines between the fingers, each on the left side of the finger
-	// to its right, running from the fingertip into the knuckles.
+	// Column edges, left to right: index, middle, ring, little. Each folded
+	// finger's column is three units wide and holds the line beside it and
+	// the finger. The index finger is as wide as a folded finger, to an odd
+	// number of pixels, and centered on a pixel, so the hotspot pixel is the
+	// middle of its top row. That puts its sides on pixel edges; the other
+	// columns are whole pixels wide, measured from its right side, so the
+	// outline and the lines stay crisp, rounding does not add up across the
+	// hand, and the hand draws the same wherever it is on the canvas.
 	lw := g.Px(0.75)
-	line := func(x, top, end float64) Shape { return Box(x, y(top), x+lw, g.Edge(y(end)), 0) }
-	lines := Intersect(Union(
-		line(x1, 4.5, 11.8),
-		line(x2, 5.2, 12.1),
-		line(x3, 6.0, 12.4),
-	), whole)
+	wi := g.OddPx(3 - lw)
+	tip := V(g.Mid(at.X), g.Edge(at.Y))
+	y := func(v float64) float64 { return tip.Y + v }
+	x0, x1 := tip.X-wi/2, tip.X+wi/2
+	xs := [5]float64{x0, x1, x1 + g.Px(3), x1 + g.Px(6), x1 + g.Px(9)}
+	tops := [4]float64{0, 4.5, 5.0, 6.0}
+	finger := func(i int) Shape {
+		a, b := xs[i], xs[i+1]
+		return Box(a, g.Edge(y(tops[i])), b, y(12), (b-a)/2)
+	}
+	// The bottom sits on a pixel edge; the palm and the thumb share it. The
+	// palm's right side runs straight down to y 15, then curves into the
+	// bottom.
+	bottom := g.Edge(y(19.8))
+	corner := 5.0
+	palm := Union(
+		Box(x0, y(10), xs[4], y(15), 0),
+		Box(x0, y(10), xs[4], bottom, corner),
+	)
+	// The thumb is a wedge: its top edge rises to a round tip up and to the
+	// left, and its underside runs down to the bottom.
+	tr := 1.1
+	thumb := Grow(Polygon(
+		V(tip.X-4.85, y(12.7)),
+		V(tip.X, y(15.85)),
+		V(tip.X+1.7, bottom-tr),
+		V(tip.X+0.5, bottom-tr),
+	), tr)
+	// The heel fills the palm's round lower left corner between the thumb
+	// and the flat part of the bottom, so the bottom is flat from the
+	// thumb's underside to the round corner on the right.
+	heel := Box(tip.X+0.5, bottom-tr, x0+corner, bottom, 0)
+	whole := Union(finger(0), finger(1), finger(2), finger(3), palm, thumb, heel)
 
-	// The outline is whole pixels, drawn outside the white: one at 32, two
-	// at 40 to 64. 1.22 keeps each size clear of a rounding boundary.
-	ol := g.Px(1.22)
-	layers := []Layer{
+	// Black lines between the fingers, on the left side of each folded
+	// finger, from its top down to the palm.
+	var lines []Shape
+	for i := 1; i < 4; i++ {
+		lines = append(lines, Box(xs[i], y(tops[i]-1), xs[i]+lw, g.Edge(y(10)), 0))
+	}
+
+	ol := handOutline(g)
+	return []Layer{
 		{Grow(whole, ol), Black},
 		{whole, White},
-		{lines, Black},
-	}
-	// The hotspot is the top pixel of the fingertip's outline.
-	return layers, V(at.X, at.Y-ol+0.5/g.S)
+		{Intersect(Union(lines...), whole), Black},
+	}, V(tip.X, tip.Y-ol+0.5/g.S) // the top pixel of the fingertip's outline
 }
+
+// handOutline is the hands' black outline, drawn outside the white: whole
+// pixels, one at 32 to 48 and two at 56 to 80. The grab hands use it too.
+func handOutline(g Grid) float64 { return g.Px(0.9) }

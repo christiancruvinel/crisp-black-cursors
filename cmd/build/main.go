@@ -2,15 +2,19 @@
 // files, an INF for right-click Install, per-user install and uninstall
 // scripts with double-click batch files to run them, a how-to, and the
 // license. It packs that folder into the release zip, and writes a preview
-// sheet decoded back from the written files.
+// sheet decoded back from the written files. It also writes the browser
+// extension, Crisp Black for the web, as a folder and a zip of its own.
 //
 //	go run ./cmd/build -out dist
 package main
 
 import (
 	"archive/zip"
+	"bytes"
+	"crypto/sha256"
 	"flag"
 	"fmt"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -21,6 +25,7 @@ import (
 	"cursorkit/curfmt"
 	"cursorkit/scheme"
 	"cursorkit/sheet"
+	"cursorkit/webext"
 )
 
 const (
@@ -120,6 +125,8 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
+	// Notepad on older Windows 10 shows LF-only text as one line.
+	licText := strings.ReplaceAll(strings.ReplaceAll(string(lic), "\r\n", "\n"), "\n", "\r\n")
 	for _, f := range []struct{ name, text string }{
 		{sc.InstallCmdFile(), installCmd},
 		{sc.UninstallCmdFile(), uninstallCmd},
@@ -127,8 +134,7 @@ func main() {
 		{"install.inf", inf},
 		{"install.ps1", sc.InstallPS1()},
 		{"uninstall.ps1", sc.UninstallPS1()},
-		// Notepad on older Windows 10 shows LF-only text as one line.
-		{"LICENSE.txt", strings.ReplaceAll(strings.ReplaceAll(string(lic), "\r\n", "\n"), "\n", "\r\n")},
+		{"LICENSE.txt", licText},
 	} {
 		put(f.name, []byte(f.text))
 	}
@@ -140,6 +146,72 @@ func main() {
 		fail(err)
 	}
 	fmt.Println("wrote", dir, "and", zipPath)
+	extDir, extZip := buildExtension(*out, []byte(licText))
+	fmt.Println("wrote", extDir, "and", extZip)
+	sums := filepath.Join(*out, "SHA256SUMS.txt")
+	if err := writeSums(sums, zipPath, extZip); err != nil {
+		fail(err)
+	}
+	fmt.Println("wrote", sums)
+}
+
+// writeSums writes the release's checksum file: one "<sha256>  <name>" line
+// per file, as sha256sum writes them, so `sha256sum -c` can check them.
+func writeSums(path string, files ...string) error {
+	var b strings.Builder
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(&b, "%x  %s\n", sha256.Sum256(data), filepath.Base(f))
+	}
+	return os.WriteFile(path, []byte(b.String()), 0o644)
+}
+
+// extVersion is the browser extension's version.
+const extVersion = "1.0.0"
+
+// buildExtension writes the browser extension's folder, ready for Load
+// unpacked, and packs it into its own zip, at the top level like the
+// scheme's. It returns the folder and the zip.
+func buildExtension(out string, license []byte) (string, string) {
+	dir := filepath.Join(out, webext.Name)
+	if err := os.MkdirAll(filepath.Join(dir, "icons"), 0o755); err != nil {
+		fail(err)
+	}
+	var shipped []string
+	put := func(name string, data []byte) {
+		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(name)), data, 0o644); err != nil {
+			fail(err)
+		}
+		shipped = append(shipped, name)
+	}
+	manifest, err := webext.Manifest(extVersion)
+	if err != nil {
+		fail(err)
+	}
+	images, err := webext.Images(art.Web)
+	if err != nil {
+		fail(err)
+	}
+	put("manifest.json", manifest)
+	put("cursor-images.js", []byte(images))
+	put("cursors.js", []byte(webext.Script))
+	for _, s := range webext.IconSizes {
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, webext.Icon(s)); err != nil {
+			fail(err)
+		}
+		put(fmt.Sprintf("icons/%d.png", s), buf.Bytes())
+	}
+	put(webext.HowToFile, []byte(webext.HowTo("License: MIT, in LICENSE.txt.", "Source: "+homepage)))
+	put("LICENSE.txt", license)
+	zipPath := filepath.Join(out, strings.ReplaceAll(webext.Name, " ", "-")+".zip")
+	if err := writeZip(zipPath, dir, shipped, time.Now()); err != nil {
+		fail(err)
+	}
+	return dir, zipPath
 }
 
 // writeZip packs the named files of dir into a zip at path, at its top

@@ -1,7 +1,8 @@
 // Command readme draws the README's pictures from the art: a banner of the
-// main cursors on a light and a dark band, one picture per cursor for the
-// table of roles, and the sheet of every cursor at four sizes on four
-// backgrounds. Run it from the repository root whenever the art changes.
+// main cursors on a light and a dark band, one picture per cursor, the
+// browser extension's included, and the sheet of every scheme cursor at
+// four sizes on four backgrounds. Run it from the repository root whenever
+// the art changes.
 //
 //	go run ./cmd/readme -out docs
 package main
@@ -14,6 +15,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"cursorkit/art"
@@ -51,7 +53,9 @@ func pictures() map[string]*image.NRGBA {
 		"hero.png":    hero(),
 		"preview.png": preview(),
 	}
-	for _, c := range art.Set {
+	// The browser extension's cursors' file names do not overlap the
+	// scheme's.
+	for _, c := range slices.Concat(art.Set, art.Web) {
 		ps["cursors/"+strings.TrimSuffix(c.File, filepath.Ext(c.File))+".png"] = icon(c)
 	}
 	return ps

@@ -9,6 +9,24 @@ import (
 	"time"
 )
 
+func TestWriteSums(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.zip"), filepath.Join(dir, "b c.zip")
+	os.WriteFile(a, []byte("abc"), 0o644)
+	os.WriteFile(b, nil, 0o644)
+	sums := filepath.Join(dir, "SHA256SUMS.txt")
+	if err := writeSums(sums, a, b); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(sums)
+	// The SHA-256s of "abc" and of nothing, as sha256sum prints them.
+	want := "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  a.zip\n" +
+		"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  b c.zip\n"
+	if string(got) != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestWriteZip(t *testing.T) {
 	dir := t.TempDir()
 	want := map[string]string{

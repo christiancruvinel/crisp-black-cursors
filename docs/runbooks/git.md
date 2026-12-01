@@ -69,5 +69,10 @@ Run `git diff --check` before committing.
 ## Releases
 
 The built scheme is not committed. To publish one, run the checks in
-`AGENTS.md` on a clean `main`, then attach `dist/Crisp-Black.zip`, which the
-build writes, to a GitHub release tagged with a version, such as `v1.0.0`.
+`AGENTS.md` on a clean `main`, then attach what the build writes to a GitHub
+release tagged with a version, such as `v1.1.0`: `dist/Crisp-Black.zip`,
+`dist/Crisp-Black-for-the-web.zip` and `dist/SHA256SUMS.txt`.
+
+Publishing a release needs the owner's GitHub sign-in: the deploy key can
+push the tag but cannot create releases. The agent pushes the tag and
+prepares the notes; the owner attaches the files and publishes on GitHub.

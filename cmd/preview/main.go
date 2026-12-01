@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -40,7 +41,7 @@ func main() {
 		}
 	}
 	var rows [][]curfmt.Entry
-	for _, c := range art.Set {
+	for _, c := range slices.Concat(art.Set, art.Web) {
 		if len(want) > 0 && !want[c.Role] {
 			continue
 		}

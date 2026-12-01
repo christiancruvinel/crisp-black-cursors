@@ -19,6 +19,7 @@ Familiar Windows shapes with smooth, Mac-like rendering, easy to see on any back
 **[Download Crisp-Black.zip](https://github.com/christiancruvinel/crisp-black-cursors/releases/latest/download/Crisp-Black.zip)**
 &nbsp;·&nbsp; [Install](#install)
 &nbsp;·&nbsp; [All 17 cursors](#all-17-cursors)
+&nbsp;·&nbsp; [For the web](#crisp-black-for-the-web)
 &nbsp;·&nbsp; [Build from source](#build-from-source)
 
 </div>
@@ -122,6 +123,27 @@ Many of these images exist only at 32 px. At 125 % scaling and above, Windows st
 
 </details>
 
+On web pages, the optional browser extension below fixes the most common ones.
+
+## Crisp Black for the web
+
+Web pages ask for some cursors by name that Windows doesn't have, so Chrome and Edge show their own old 32 px images for them. This small extension shows Crisp Black's instead, in an exact size for every scaling from 100 % to 300 %:
+
+| <img src="docs/cursors/grab.png" width="32" height="32" alt="Grab"> | <img src="docs/cursors/grabbing.png" width="32" height="32" alt="Grabbing"> | <img src="docs/cursors/zoom-in.png" width="32" height="32" alt="Zoom in"> | <img src="docs/cursors/zoom-out.png" width="32" height="32" alt="Zoom out"> |
+| :-: | :-: | :-: | :-: |
+| Grab | Grabbing | Zoom in | Zoom out |
+
+It isn't in the browser stores; you install it yourself:
+
+1. Download **[Crisp-Black-for-the-web.zip](https://github.com/christiancruvinel/crisp-black-cursors/releases/latest/download/Crisp-Black-for-the-web.zip)** and extract it somewhere it can stay, such as Documents. The browser loads it from that folder every time it starts.
+2. Open `chrome://extensions` in Chrome, or `edge://extensions` in Edge, and turn on **Developer mode**.
+3. Choose **Load unpacked** and pick the extracted folder.
+
+> [!NOTE]
+> The browser says the extension can read and change your data on all websites. It needs that to change cursors on every page. It only reads which cursor a page asks for under the pointer, and it sends nothing anywhere.
+
+It follows the page as it switches cursors, such as from grab to grabbing while you drag, and it leaves a page's own cursor images alone. It can't change the browser's own pages, such as settings and the built-in PDF viewer, or the middle-click scroll circle, which the browser draws itself. Right at the edges of the window, where the browser won't show a custom cursor, and on sites whose security settings block such images, the browser's own cursor appears. To update, replace the folder's files with a newer version's and press **Reload** on the extension in the extensions page.
+
 ## Build from source
 
 You need [Go](https://go.dev/dl/) 1.26 or later and nothing else: the project uses only Go's standard library. From the repository root:
@@ -130,7 +152,7 @@ You need [Go](https://go.dev/dl/) 1.26 or later and nothing else: the project us
 go run ./cmd/build -out dist
 ```
 
-This writes the scheme folder to `dist/Crisp Black/` and packs it into the release zip, `dist/Crisp-Black.zip`. It also writes `dist/preview.png`, a sheet of the written files read back. `dist/` is not committed.
+This writes the scheme folder to `dist/Crisp Black/` and packs it into the release zip, `dist/Crisp-Black.zip`. It writes the browser extension the same way, to `dist/Crisp Black for the web/` and `dist/Crisp-Black-for-the-web.zip`, then `dist/SHA256SUMS.txt` for both zips, and `dist/preview.png`, a sheet of the written cursor files read back. `dist/` is not committed.
 
 | Command                                                                  | What it does                                                                                                                   |
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -145,9 +167,10 @@ This writes the scheme folder to `dist/Crisp Black/` and packs it into the relea
 
 ### Layout
 
-- `art/` holds the drawings. Every cursor is a set of signed distance fields in a 32-unit design space, and `cursors.go` has one function per pointer. Edges and stroke widths snap to whole pixels at each size, so straight edges stay crisp. The white edge is an exact offset of the black shape, and the hands' black outline is an exact offset of their white shape.
+- `art/` holds the drawings. Every cursor is a set of signed distance fields in a 32-unit design space. `cursors.go` has one function per pointer, and `web.go` draws the browser extension's cursors. Edges and stroke widths snap to whole pixels at each size, so straight edges stay crisp. The white edge is an exact offset of the black shape, and the hands' black outline is an exact offset of their white shape.
 - `curfmt/` reads and writes `.cur` and `.ani` files.
 - `scheme/` holds the list of pointers and generates the installers and `How to install.txt`.
+- `webext/` builds the browser extension: its content script, `cursors.js`, and from the art the cursor images, the manifest, the icons and its own `How to install.txt`.
 - `sheet/` draws contact sheets, and `cmd/` holds the commands above.
 
 ### How Windows loads cursors
