@@ -138,10 +138,34 @@ func TestPowerShell(t *testing.T) {
 			t.Errorf("install lacks file for %s", r.Reg)
 		}
 	}
-	for _, want := range []string{"%LOCALAPPDATA%", "ExpandString", "Scheme Source", `Control Panel\Cursors`, `\Schemes`} {
+	for _, want := range []string{"ExpandString", "Scheme Source", `Control Panel\Cursors`, `\Schemes`} {
 		if !strings.Contains(in, want) {
 			t.Errorf("install lacks %q", want)
 		}
+	}
+	// The registry gets full paths into the folder the files were copied to,
+	// for every role and for the scheme list. A path written with
+	// %LOCALAPPDATA% loads when it is applied but not at sign-in, where
+	// Windows expands it in a system process.
+	for _, want := range []string{
+		"\r\n$target = Join-Path $env:LOCALAPPDATA (Join-Path 'Cursors' $folder)\r\n",
+		"\r\n    $value = Join-Path $target $r[2]\r\n",
+		"\r\n    New-ItemProperty -Path $key -Name $r[0] -Value $value -PropertyType ExpandString -Force | Out-Null\r\n    $paths += $value\r\n",
+		"\r\nNew-ItemProperty -Path $schemesKey -Name $schemeName -Value ($paths -join ',') -PropertyType ExpandString -Force | Out-Null\r\n",
+	} {
+		if !strings.Contains(in, want) {
+			t.Errorf("install does not write full paths: lacks %q", strings.TrimSpace(want))
+		}
+	}
+	for _, l := range strings.Split(in, "\r\n") {
+		if !strings.HasPrefix(strings.TrimSpace(l), "#") && strings.Contains(l, "%") {
+			t.Errorf("install has a %% outside a comment, which could put a variable into a path: %q", l)
+		}
+	}
+	// Mouse Properties splits the scheme list on commas.
+	if !strings.Contains(in, "\r\nif ($target.Contains(',')) {\r\n    throw (") ||
+		strings.Index(in, "$target.Contains(',')") > strings.Index(in, "Copy-Item") {
+		t.Error("install does not refuse a folder path with a comma before copying")
 	}
 	un := s.UninstallPS1()
 	if !strings.Contains(in, "if (-not (Test-Path -LiteralPath $schemesKey)) { New-Item -Path $schemesKey | Out-Null }") {

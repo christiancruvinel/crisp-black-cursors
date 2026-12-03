@@ -134,6 +134,11 @@ const psNative = `if (-not ('CursorKit.Native' -as [type])) {
 
 // InstallPS1 returns a per-user (no admin) installer script. Put it in the
 // same folder as the cursor files.
+//
+// The registry gets each file's full path, never %LOCALAPPDATA%: Windows
+// loads the cursors at sign-in from a system process, where that variable is
+// not the user's folder. A path written with it works when it is applied,
+// then falls back to Windows' cursors at every sign-in.
 func (s Scheme) InstallPS1() string {
 	return lines(
 		"# Installs the "+s.Name+" cursor scheme for the current user (no admin needed).",
@@ -149,6 +154,10 @@ func (s Scheme) InstallPS1() string {
 		"$source = $PSScriptRoot",
 		"if (-not $source) { $source = Split-Path -Parent $MyInvocation.MyCommand.Path }",
 		"$target = Join-Path $env:LOCALAPPDATA (Join-Path 'Cursors' $folder)",
+		"# The scheme list is comma-separated, so the full paths written below cannot hold a comma.",
+		"if ($target.Contains(',')) {",
+		"    throw ('The cursor folder path contains a comma, which the Windows scheme list cannot hold: ' + $target + '. Use install.inf instead: see How to install.')",
+		"}",
 		"",
 		"foreach ($r in $roles) {",
 		"    if (-not (Test-Path -LiteralPath (Join-Path $source $r[2]))) {",
@@ -163,9 +172,12 @@ func (s Scheme) InstallPS1() string {
 		"Write-Host ('Copied ' + $roles.Count + ' cursor files to ' + $target)",
 		"",
 		`$key = 'HKCU:\Control Panel\Cursors'`,
+		"# Full paths, not %LOCALAPPDATA%: Windows loads the cursors at sign-in from a",
+		"# system process, where that variable is not the user's folder, and would",
+		"# fall back to its own cursors after every sign-in.",
 		"$paths = @()",
 		"foreach ($r in $roles) {",
-		`    $value = '%LOCALAPPDATA%\Cursors\' + $folder + '\' + $r[2]`,
+		"    $value = Join-Path $target $r[2]",
 		"    New-ItemProperty -Path $key -Name $r[0] -Value $value -PropertyType ExpandString -Force | Out-Null",
 		"    $paths += $value",
 		"    Write-Host ('  ' + $r[1] + ' (' + $r[0] + ') = ' + $r[2])",
