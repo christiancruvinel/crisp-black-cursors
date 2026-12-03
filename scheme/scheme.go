@@ -1,6 +1,7 @@
 // Package scheme describes a Windows mouse-cursor scheme (the 17 cursor roles)
-// and generates the installers for it: a classic INF, per-user PowerShell
-// scripts, double-click batch files that run those scripts, and a how-to.
+// and generates the installers for it: a classic INF, PowerShell scripts that
+// install it for the current user, double-click batch files that run those
+// scripts, and a how-to.
 package scheme
 
 import (
@@ -73,6 +74,10 @@ func (s Scheme) INF() (string, error) {
 			return "", fmt.Errorf("%q: INF strings must be plain ASCII without quotes or percent signs", v)
 		}
 	}
+	// The scheme list is comma-separated, so no path in it can hold a comma.
+	if strings.Contains(s.Folder, ",") {
+		return "", fmt.Errorf("folder %q: the Windows scheme list cannot hold a path with a comma", s.Folder)
+	}
 	var cur, strs, paths []string
 	for _, r := range Roles {
 		f := s.Files[r.Reg]
@@ -132,18 +137,84 @@ const psNative = `if (-not ('CursorKit.Native' -as [type])) {
     Add-Type -Namespace CursorKit -Name Native -MemberDefinition '[DllImport("user32.dll", SetLastError = true)] public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, IntPtr pvParam, uint fWinIni);'
 }`
 
-// InstallPS1 returns a per-user (no admin) installer script. Put it in the
-// same folder as the cursor files.
+// psIsAdmin is true in an elevated PowerShell. An administrator's ordinary,
+// unelevated session counts as not elevated.
+const psIsAdmin = `([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)`
+
+// psElevate returns the lines that run this script again, elevated, with the
+// given switch, and wait for it. Windows asks the user first; a No throws.
+// The elevated run has no window to show an error in, so it writes any error
+// to $log, a new file in the user's temp folder, for this run to print.
+// $self and $log are paths, which cannot hold a double quote.
+func psElevate(indent, sw string) string {
+	return indent + `$log = Join-Path ([IO.Path]::GetTempPath()) ('cursor-setup-' + [guid]::NewGuid().ToString() + '.txt')` + crlf +
+		indent + `Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $self + '" -` + sw + ` -Log "' + $log + '"') -Verb RunAs -WindowStyle Hidden -Wait`
+}
+
+// psElevatedRun returns the block that the elevated run executes: the file
+// work alone, any error written to the log, and then it exits. The registry
+// is left to the first, unelevated run, since the administrator who allowed
+// the elevation may be another account.
+func psElevatedRun(sw, work string) string {
+	return strings.TrimSuffix(lines(
+		"if ($"+sw+") {",
+		"    # The elevated run does the file work and stops. The registry below must be the",
+		"    # signed-in user's, and the administrator who allowed this may be another account.",
+		"    try {",
+		"        "+work,
+		"    } catch {",
+		"        if ($Log) { Set-Content -LiteralPath $Log -Value ([string]$_) }",
+		"        exit 1",
+		"    }",
+		"    exit 0",
+		"}",
+	), crlf)
+}
+
+// indent puts prefix before every line of s but the first, which the caller
+// starts.
+func indent(s, prefix string) string { return strings.ReplaceAll(s, "\n", "\n"+prefix) }
+
+// psReadLog sets $why to what the elevated run wrote to $log, if anything,
+// and deletes the log.
+const psReadLog = `if ($log -and (Test-Path -LiteralPath $log)) {
+    $why = ([string](Get-Content -LiteralPath $log -Raw)).Trim()
+    Remove-Item -LiteralPath $log -Force
+}`
+
+// psRemoveFiles deletes only the scheme's own files from a folder, and the
+// folder if that empties it, so nothing else a user put there is lost.
+const psRemoveFiles = `# Deletes this scheme's cursor files from a folder, then the folder if that leaves it empty.
+function Remove-CursorFiles([string]$dir) {
+    if (-not (Test-Path -LiteralPath $dir)) { return }
+    foreach ($r in $roles) {
+        $f = Join-Path $dir $r[2]
+        if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force }
+    }
+    if (-not (Get-ChildItem -LiteralPath $dir -Force)) { Remove-Item -LiteralPath $dir -Force }
+}`
+
+// InstallPS1 returns the installer script. Put it in the same folder as the
+// cursor files.
 //
-// The registry gets each file's full path, never %LOCALAPPDATA%: Windows
-// loads the cursors at sign-in from a system process, where that variable is
-// not the user's folder. A path written with it works when it is applied,
-// then falls back to Windows' cursors at every sign-in.
+// The files go to %SystemRoot%\Cursors\<Folder>, where install.inf puts them
+// too, and the registry names them through %SystemRoot%. Windows loads the
+// cursors at sign-in from a context that does not open files in the user's
+// profile: earlier versions copied them under %LOCALAPPDATA%, and Windows
+// showed its own cursors after every restart, with the full path written or
+// not, while a pack in the Windows Cursors folder stayed on the same PC.
+//
+// Copying into the Windows folder needs an administrator, so the script runs
+// itself again elevated for the copy alone. The registry is written by the
+// first, unelevated run: whoever types an administrator's password, the
+// cursors must change for the user who started the installer.
 func (s Scheme) InstallPS1() string {
 	return lines(
-		"# Installs the "+s.Name+" cursor scheme for the current user (no admin needed).",
-		`# Copies the cursor files next to this script to %LOCALAPPDATA%\Cursors\`+s.Folder+",",
-		"# registers the scheme, and applies it right away. Safe to run repeatedly.",
+		"# Installs the "+s.Name+" cursor scheme for the current user and applies it.",
+		`# Copies the cursor files next to this script to %SystemRoot%\Cursors\`+s.Folder+",",
+		"# which asks for administrator permission, then registers the scheme and",
+		"# applies it. Safe to run repeatedly.",
+		"param([switch]$CopyOnly, [string]$Log)",
 		"$ErrorActionPreference = 'Stop'",
 		"$schemeName = "+psq(s.Name),
 		"$folder = "+psq(s.Folder),
@@ -151,13 +222,32 @@ func (s Scheme) InstallPS1() string {
 		s.roleTable(),
 		")",
 		"",
+		"$self = $MyInvocation.MyCommand.Path",
 		"$source = $PSScriptRoot",
-		"if (-not $source) { $source = Split-Path -Parent $MyInvocation.MyCommand.Path }",
-		"$target = Join-Path $env:LOCALAPPDATA (Join-Path 'Cursors' $folder)",
-		"# The scheme list is comma-separated, so the full paths written below cannot hold a comma.",
-		"if ($target.Contains(',')) {",
-		"    throw ('The cursor folder path contains a comma, which the Windows scheme list cannot hold: ' + $target + '. Use install.inf instead: see How to install.')",
+		"if (-not $source) { $source = Split-Path -Parent $self }",
+		"# Windows loads the cursors at sign-in from a context that does not open files",
+		"# in the user's profile: a copy under AppData works until the next restart,",
+		"# then Windows shows its own cursors. Its own Cursors folder can be read there.",
+		"$target = Join-Path $env:SystemRoot (Join-Path 'Cursors' $folder)",
+		"",
+		"function Copy-Cursors {",
+		"    New-Item -ItemType Directory -Force -Path $target | Out-Null",
+		"    foreach ($r in $roles) {",
+		"        Copy-Item -LiteralPath (Join-Path $source $r[2]) -Destination (Join-Path $target $r[2]) -Force",
+		"    }",
 		"}",
+		"",
+		"# True when every cursor file in the target folder matches the one next to this script.",
+		"function Test-Copied {",
+		"    foreach ($r in $roles) {",
+		"        $copy = Join-Path $target $r[2]",
+		"        if (-not (Test-Path -LiteralPath $copy)) { return $false }",
+		"        if ((Get-FileHash -LiteralPath $copy).Hash -ne (Get-FileHash -LiteralPath (Join-Path $source $r[2])).Hash) { return $false }",
+		"    }",
+		"    return $true",
+		"}",
+		"",
+		psElevatedRun("CopyOnly", "Copy-Cursors"),
 		"",
 		"foreach ($r in $roles) {",
 		"    if (-not (Test-Path -LiteralPath (Join-Path $source $r[2]))) {",
@@ -165,19 +255,35 @@ func (s Scheme) InstallPS1() string {
 		"    }",
 		"}",
 		"",
-		"New-Item -ItemType Directory -Force -Path $target | Out-Null",
-		"foreach ($r in $roles) {",
-		"    Copy-Item -LiteralPath (Join-Path $source $r[2]) -Destination (Join-Path $target $r[2]) -Force",
+		"if (Test-Copied) {",
+		"    Write-Host ('The cursor files in ' + $target + ' are up to date')",
+		"} else {",
+		"    $why = ''",
+		"    if ("+psIsAdmin+") {",
+		"        Copy-Cursors",
+		"    } else {",
+		"        Write-Host ('Windows will ask for permission to copy the cursors to ' + $target)",
+		"        try {",
+		psElevate("            ", "CopyOnly"),
+		"        } catch {",
+		"            throw ('Windows did not allow copying the cursors to ' + $target + ', so nothing changed. Run the installer again and allow it when Windows asks.')",
+		"        }",
+		"        "+indent(psReadLog, "        "),
+		"    }",
+		"    if (-not (Test-Copied)) {",
+		"        if (-not $why) { $why = 'Windows gave no reason.' }",
+		"        throw ('The cursor files could not be copied to ' + $target + ': ' + $why + ' Your cursor settings were not changed.')",
+		"    }",
+		"    Write-Host ('Copied ' + $roles.Count + ' cursor files to ' + $target)",
 		"}",
-		"Write-Host ('Copied ' + $roles.Count + ' cursor files to ' + $target)",
 		"",
 		`$key = 'HKCU:\Control Panel\Cursors'`,
-		"# Full paths, not %LOCALAPPDATA%: Windows loads the cursors at sign-in from a",
-		"# system process, where that variable is not the user's folder, and would",
-		"# fall back to its own cursors after every sign-in.",
+		"# Written through %SystemRoot%, which is the same in every account and process,",
+		"# as Windows writes its own schemes.",
+		`$regFolder = '%SystemRoot%\Cursors\' + $folder`,
 		"$paths = @()",
 		"foreach ($r in $roles) {",
-		"    $value = Join-Path $target $r[2]",
+		`    $value = $regFolder + '\' + $r[2]`,
 		"    New-ItemProperty -Path $key -Name $r[0] -Value $value -PropertyType ExpandString -Force | Out-Null",
 		"    $paths += $value",
 		"    Write-Host ('  ' + $r[1] + ' (' + $r[0] + ') = ' + $r[2])",
@@ -193,16 +299,35 @@ func (s Scheme) InstallPS1() string {
 		psNative,
 		"# SPI_SETCURSORS = 0x57; SPIF_UPDATEINIFILE | SPIF_SENDCHANGE = 3",
 		"[void][CursorKit.Native]::SystemParametersInfo(0x57, 0, [IntPtr]::Zero, 3)",
-		"Write-Host 'Applied. Done.'",
+		"Write-Host 'Applied.'",
+		"",
+		psRemoveFiles,
+		"# Earlier versions copied the cursors to AppData. Nothing points there now.",
+		"if ($env:LOCALAPPDATA) {",
+		"    $old = Join-Path $env:LOCALAPPDATA (Join-Path 'Cursors' $folder)",
+		"    if (Test-Path -LiteralPath $old) {",
+		"        try {",
+		"            Remove-CursorFiles $old",
+		"            Write-Host ('Removed the copy an earlier version left in ' + $old)",
+		"        } catch {",
+		"            Write-Host ('Could not remove the copy an earlier version left in ' + $old + ': ' + $_.Exception.Message)",
+		"        }",
+		"    }",
+		"}",
+		"Write-Host 'Done.'",
 	)
 }
 
-// UninstallPS1 returns the matching per-user uninstaller. If the scheme is the
-// current one it switches back to Windows' default cursors; it then removes the
-// scheme entry and the copied files.
+// UninstallPS1 returns the matching uninstaller. If the scheme is the current
+// one it switches back to Windows' default cursors; it then removes the scheme
+// entry and the copied files: from the Windows Cursors folder, which runs the
+// script again elevated for the deletion alone, and from the AppData folder
+// that earlier versions used.
 func (s Scheme) UninstallPS1() string {
 	return lines(
 		"# Removes the "+s.Name+" cursor scheme for the current user. Safe to run repeatedly.",
+		`# Deleting its files from %SystemRoot%\Cursors\`+s.Folder+" asks for administrator permission.",
+		"param([switch]$FilesOnly, [string]$Log)",
 		"$ErrorActionPreference = 'Stop'",
 		"$schemeName = "+psq(s.Name),
 		"$folder = "+psq(s.Folder),
@@ -210,19 +335,31 @@ func (s Scheme) UninstallPS1() string {
 		s.roleTable(),
 		")",
 		"",
+		"$self = $MyInvocation.MyCommand.Path",
+		"$target = Join-Path $env:SystemRoot (Join-Path 'Cursors' $folder)",
+		"# Earlier versions copied the cursors to AppData.",
+		"$old = $null",
+		"if ($env:LOCALAPPDATA) { $old = Join-Path $env:LOCALAPPDATA (Join-Path 'Cursors' $folder) }",
+		"",
+		psRemoveFiles,
+		"",
+		psElevatedRun("FilesOnly", "Remove-CursorFiles $target"),
+		"",
 		`$key = 'HKCU:\Control Panel\Cursors'`,
-		"$target = Join-Path $env:LOCALAPPDATA (Join-Path 'Cursors' $folder)",
-		`$prefix = $target.TrimEnd('\') + '\'`,
 		"$props = Get-ItemProperty -Path $key",
 		"$current = $props.'(default)'",
-		"# In use if the scheme is current, or any live role value points into our folder",
-		"# (the user may have saved it under another name).",
+		"# In use if the scheme is current, or any live role value points into one of",
+		"# our folders (the user may have saved it under another name).",
+		`$prefixes = @($target.TrimEnd('\') + '\')`,
+		`if ($old) { $prefixes += $old.TrimEnd('\') + '\' }`,
 		"$inUse = ($current -eq $schemeName)",
 		"foreach ($r in $roles) {",
 		"    $v = $props.($r[0])",
 		"    if ($v) {",
 		"        $expanded = [Environment]::ExpandEnvironmentVariables([string]$v)",
-		"        if ($expanded.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { $inUse = $true }",
+		"        foreach ($p in $prefixes) {",
+		"            if ($expanded.StartsWith($p, [StringComparison]::OrdinalIgnoreCase)) { $inUse = $true }",
+		"        }",
 		"    }",
 		"}",
 		"if ($inUse) {",
@@ -267,11 +404,39 @@ func (s Scheme) UninstallPS1() string {
 		"    Write-Host 'Scheme entry was not registered'",
 		"}",
 		"",
-		"if (Test-Path -LiteralPath $target) {",
-		"    Remove-Item -LiteralPath $target -Recurse -Force",
-		"    Write-Host ('Removed ' + $target)",
+		"if ($old -and (Test-Path -LiteralPath $old)) {",
+		"    Remove-CursorFiles $old",
+		"    Write-Host ('Removed the cursor files from ' + $old)",
+		"}",
+		"",
+		"# True while any of this scheme's cursor files is still in the Windows Cursors folder.",
+		"function Test-Present {",
+		"    foreach ($r in $roles) {",
+		"        if (Test-Path -LiteralPath (Join-Path $target $r[2])) { return $true }",
+		"    }",
+		"    return $false",
+		"}",
+		"# Every account on this PC shares this folder.",
+		"if (Test-Present) {",
+		"    $why = ''",
+		"    if ("+psIsAdmin+") {",
+		"        Remove-CursorFiles $target",
+		"    } else {",
+		"        Write-Host ('Windows will ask for permission to delete the cursor files from ' + $target)",
+		"        try {",
+		psElevate("            ", "FilesOnly"),
+		"        } catch {",
+		"            $why = 'Windows did not allow it.'",
+		"        }",
+		"        "+indent(psReadLog, "        "),
+		"    }",
+		"    if (Test-Present) {",
+		"        if (-not $why) { $why = 'Windows gave no reason.' }",
+		"        throw ($schemeName + ' is no longer in use or in the list of schemes, but its cursor files are still in ' + $target + ': ' + $why + ' Run the uninstaller again and allow it when Windows asks.')",
+		"    }",
+		"    Write-Host ('Removed the cursor files from ' + $target)",
 		"} else {",
-		"    Write-Host 'Cursor folder was not present'",
+		"    Write-Host ('No cursor files to remove from ' + $target)",
 		"}",
 		"Write-Host 'Done.'",
 	)
@@ -320,8 +485,8 @@ func runScript(script string, need, done, failed []string) string {
 }
 
 // InstallCmd returns a batch file that runs InstallPS1 on a double-click:
-// no admin rights, and the cursors change at once. Put it next to
-// install.ps1 and the cursor files.
+// one permission prompt for the copy, and the cursors change at once. Put it
+// next to install.ps1 and the cursor files.
 func (s Scheme) InstallCmd() (string, error) {
 	arrow := s.Files["Arrow"]
 	for _, v := range []string{s.Name, arrow} {
@@ -331,9 +496,9 @@ func (s Scheme) InstallCmd() (string, error) {
 	}
 	return lines(
 		"@echo off",
-		"rem Installs "+s.Name+" for the current user: no admin rights needed, and",
-		"rem the cursors change at once. It runs install.ps1, which Windows does",
-		"rem not run on a double-click.",
+		"rem Installs "+s.Name+" for the current user, and the cursors change at",
+		"rem once. Windows asks for permission to copy them to its Cursors folder.",
+		"rem It runs install.ps1, which Windows does not run on a double-click.",
 	) + runScript("install.ps1",
 		[]string{arrow},
 		[]string{
@@ -342,8 +507,8 @@ func (s Scheme) InstallCmd() (string, error) {
 		},
 		[]string{
 			"echo " + s.Name + " was not installed. The message above says why.",
-			"echo If this PC blocks scripts, install.inf may work instead, with admin",
-			"echo rights: see How to install. On a work PC, ask whoever manages it.",
+			"echo If this PC blocks scripts, install.inf may work instead: see How to",
+			"echo install. On a work PC, ask whoever manages it.",
 		},
 	) + lines(
 		":notextracted",
@@ -365,8 +530,9 @@ func (s Scheme) UninstallCmd() (string, error) {
 	return lines(
 		"@echo off",
 		"rem Removes "+s.Name+" for the current user. If it is in use, it puts back",
-		"rem the Windows default cursors first. It runs uninstall.ps1, which Windows",
-		"rem does not run on a double-click.",
+		"rem the Windows default cursors first. Windows asks for permission to",
+		"rem delete the cursor files from its Cursors folder. It runs uninstall.ps1,",
+		"rem which Windows does not run on a double-click.",
 	) + runScript("uninstall.ps1",
 		nil,
 		[]string{"echo " + s.Name + " is removed."},
@@ -399,13 +565,20 @@ func (s Scheme) HowTo(footer ...string) string {
 		"1. Extract the zip first: right-click it and choose Extract All.",
 		`2. In the extracted folder, double-click "` + in + `".`,
 		"   If Windows asks whether to run it, choose Run (or More info, then",
-		"   Run anyway). It needs no admin rights, and your cursors change at",
-		"   once.",
+		"   Run anyway).",
+		"3. When Windows asks whether to let Windows PowerShell make changes to",
+		"   your device, choose Yes, or type an administrator's password if it",
+		"   asks for one. That copies the cursors to",
+		`   C:\Windows\Cursors\` + s.Folder + ", where Windows finds them again",
+		"   after a restart. Your cursors change at once.",
 		"",
 		"To remove",
 		"",
 		`Double-click "` + un + `". If ` + s.Name + " is in use, it puts back",
-		"the Windows default cursors first.",
+		"the Windows default cursors first. Allow it when Windows asks, as when",
+		"installing, so it can delete the cursor files too. Every account on",
+		"this PC shares those files: if another account still uses " + s.Name + ",",
+		"run the installer again from that account.",
 		"",
 		"Other ways to install",
 		"",
@@ -414,9 +587,7 @@ func (s Scheme) HowTo(footer ...string) string {
 		`  to C:\Windows\Cursors\` + s.Folder + " and adds " + s.Name + " to the list of",
 		"  schemes. Then press Windows+R, type main.cpl, press Enter, open the",
 		"  Pointers tab, pick " + s.Name + ", and press OK. To remove it, double-click",
-		`  "` + un + `": it puts back the default cursors and takes`,
-		"  " + s.Name + ` off the list. The files in C:\Windows\Cursors\` + s.Folder,
-		"  stay until you delete that folder, which needs admin rights.",
+		`  "` + un + `", as above.`,
 		"- install.ps1: for PowerShell users. From this folder, run",
 		`  powershell -ExecutionPolicy Bypass -File .\install.ps1`,
 		"  and remove it the same way with uninstall.ps1.",

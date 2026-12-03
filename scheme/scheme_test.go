@@ -1,6 +1,10 @@
 package scheme
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -106,6 +110,12 @@ func TestINFErrors(t *testing.T) {
 	if _, err := s.INF(); err == nil {
 		t.Error("empty name accepted")
 	}
+	// Mouse Properties splits the scheme list on commas.
+	s = testScheme()
+	s.Folder = "Test, Scheme"
+	if _, err := s.INF(); err == nil {
+		t.Error("folder with a comma accepted")
+	}
 }
 
 func TestPowerShell(t *testing.T) {
@@ -143,31 +153,111 @@ func TestPowerShell(t *testing.T) {
 			t.Errorf("install lacks %q", want)
 		}
 	}
-	// The registry gets full paths into the folder the files were copied to,
-	// for every role and for the scheme list. A path written with
-	// %LOCALAPPDATA% loads when it is applied but not at sign-in, where
-	// Windows expands it in a system process.
+	// The files go to the Windows Cursors folder and the registry names them
+	// through %SystemRoot%, for every role and for the scheme list. Windows
+	// does not open a copy in the user's profile at sign-in, full path or not,
+	// so it showed its own cursors after every restart.
+	regFolder := `$regFolder = '%SystemRoot%\Cursors\' + $folder`
 	for _, want := range []string{
-		"\r\n$target = Join-Path $env:LOCALAPPDATA (Join-Path 'Cursors' $folder)\r\n",
-		"\r\n    $value = Join-Path $target $r[2]\r\n",
+		"\r\n$target = Join-Path $env:SystemRoot (Join-Path 'Cursors' $folder)\r\n",
+		"\r\n" + regFolder + "\r\n",
+		"\r\n    $value = $regFolder + '\\' + $r[2]\r\n",
 		"\r\n    New-ItemProperty -Path $key -Name $r[0] -Value $value -PropertyType ExpandString -Force | Out-Null\r\n    $paths += $value\r\n",
 		"\r\nNew-ItemProperty -Path $schemesKey -Name $schemeName -Value ($paths -join ',') -PropertyType ExpandString -Force | Out-Null\r\n",
 	} {
 		if !strings.Contains(in, want) {
-			t.Errorf("install does not write full paths: lacks %q", strings.TrimSpace(want))
+			t.Errorf("install does not point the registry at the Windows Cursors folder: lacks %q", strings.TrimSpace(want))
 		}
 	}
 	for _, l := range strings.Split(in, "\r\n") {
-		if !strings.HasPrefix(strings.TrimSpace(l), "#") && strings.Contains(l, "%") {
-			t.Errorf("install has a %% outside a comment, which could put a variable into a path: %q", l)
+		if !strings.HasPrefix(strings.TrimSpace(l), "#") && strings.Contains(l, "%") && l != regFolder {
+			t.Errorf("install has a %% outside a comment and the %%SystemRoot%% line, which could put a user's variable into a path: %q", l)
 		}
 	}
-	// Mouse Properties splits the scheme list on commas.
-	if !strings.Contains(in, "\r\nif ($target.Contains(',')) {\r\n    throw (") ||
-		strings.Index(in, "$target.Contains(',')") > strings.Index(in, "Copy-Item") {
-		t.Error("install does not refuse a folder path with a comma before copying")
+	// AppData is only where earlier versions left a copy to clean up, after
+	// the new scheme is applied.
+	if i := strings.Index(in, "$env:LOCALAPPDATA"); i < strings.Index(in, "SystemParametersInfo(0x57") {
+		t.Error("install uses LOCALAPPDATA before the scheme is applied")
 	}
 	un := s.UninstallPS1()
+	// Only the file work runs elevated. The first, unelevated run writes the
+	// registry, so the cursors change for the user who ran the script even
+	// when another account's password allows the elevation.
+	for name, c := range map[string]struct{ ps, sw, work string }{
+		"install":   {in, "CopyOnly", "Copy-Cursors"},
+		"uninstall": {un, "FilesOnly", "Remove-CursorFiles $target"},
+	} {
+		lines := strings.Split(c.ps, "\r\n")
+		var first string
+		for _, l := range lines {
+			if l != "" && !strings.HasPrefix(l, "#") {
+				first = l
+				break
+			}
+		}
+		if first != "param([switch]$"+c.sw+", [string]$Log)" {
+			t.Errorf("%s: first statement %q, want the %s switch and the log", name, first, c.sw)
+		}
+		block := "\r\nif ($" + c.sw + ") {\r\n"
+		start := strings.Index(c.ps, block)
+		end := strings.Index(c.ps[start+1:], "\r\n}\r\n") + start + 1
+		if start < 0 || end < start {
+			t.Errorf("%s: no %s block", name, c.sw)
+			continue
+		}
+		body := c.ps[start:end]
+		if strings.Contains(body, "HKCU:") || strings.Contains(body, "ItemProperty") || !strings.Contains(body, c.work) ||
+			!strings.HasSuffix(body, "\r\n    exit 0") {
+			t.Errorf("%s: the elevated run must do the file work and exit before any registry write:\n%s", name, body)
+		}
+		// It has no window, so its error goes to the log, and it fails.
+		if !strings.Contains(body, "\r\n    } catch {\r\n        if ($Log) { Set-Content -LiteralPath $Log -Value ([string]$_) }\r\n        exit 1\r\n    }\r\n") {
+			t.Errorf("%s: the elevated run does not log its error and fail:\n%s", name, body)
+		}
+		if strings.Index(c.ps, "HKCU:") < end {
+			t.Errorf("%s: a registry write comes before the elevated run exits", name)
+		}
+		// -Wait matters: the result is checked right after.
+		elevate := `-ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $self + '" -` + c.sw + ` -Log "' + $log + '"') -Verb RunAs -WindowStyle Hidden -Wait` + "\r\n"
+		if !strings.Contains(c.ps, elevate) || !strings.Contains(c.ps, "\r\n$self = $MyInvocation.MyCommand.Path\r\n") {
+			t.Errorf("%s: does not run itself elevated with -%s and wait", name, c.sw)
+		}
+		// The first run prints what the elevated run logged.
+		if !strings.Contains(c.ps, "$why = ([string](Get-Content -LiteralPath $log -Raw)).Trim()") ||
+			strings.Index(c.ps, "-Verb RunAs") > strings.Index(c.ps, "Get-Content -LiteralPath $log") {
+			t.Errorf("%s: does not read the elevated run's log", name)
+		}
+		if strings.Count(c.ps, "-Verb RunAs") != 1 || !strings.Contains(c.ps, "if ("+psIsAdmin+") {") {
+			t.Errorf("%s: elevates more than once, or even when it already is", name)
+		}
+	}
+	// The copy is checked against the files next to the script before
+	// anything in the registry changes.
+	if i := strings.LastIndex(in, "if (-not (Test-Copied)) {"); i < 0 || i > strings.Index(in, "$key = 'HKCU:") {
+		t.Error("install does not check the copy before writing the registry")
+	}
+	// Uninstall fails, rather than says it removed the scheme, while its
+	// files are still in the Windows folder.
+	if i := strings.Index(un, "\r\n    if (Test-Present) {\r\n        if (-not $why) { $why = 'Windows gave no reason.' }\r\n        throw ($schemeName + "); i < strings.Index(un, "-Verb RunAs") {
+		t.Error("uninstall does not fail when the files stay in the Windows folder")
+	}
+	// Uninstall finds the scheme in use from either folder, and deletes
+	// files only by name.
+	for _, want := range []string{
+		"$old = Join-Path $env:LOCALAPPDATA (Join-Path 'Cursors' $folder)",
+		`$prefixes = @($target.TrimEnd('\') + '\')`,
+		`if ($old) { $prefixes += $old.TrimEnd('\') + '\' }`,
+		"Remove-CursorFiles $old",
+	} {
+		if !strings.Contains(un, want) {
+			t.Errorf("uninstall lacks %q", want)
+		}
+	}
+	for name, ps := range map[string]string{"install": in, "uninstall": un} {
+		if strings.Contains(ps, "-Recurse") {
+			t.Errorf("%s: deletes a folder with whatever is in it", name)
+		}
+	}
 	if !strings.Contains(in, "if (-not (Test-Path -LiteralPath $schemesKey)) { New-Item -Path $schemesKey | Out-Null }") {
 		t.Error("install does not create a missing Schemes key")
 	}
@@ -187,6 +277,37 @@ func TestPowerShell(t *testing.T) {
 }
 
 func un0(s Scheme) string { return s.InstallPS1() + s.UninstallPS1() }
+
+// TestPowerShellParses runs Windows PowerShell's own parser over both
+// scripts, so a syntax error fails here and not on someone's PC. It runs
+// nothing in them.
+func TestPowerShellParses(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("needs Windows PowerShell")
+	}
+	ps := filepath.Join(os.Getenv("SystemRoot"), `System32\WindowsPowerShell\v1.0\powershell.exe`)
+	if _, err := os.Stat(ps); err != nil {
+		t.Skip("no Windows PowerShell:", err)
+	}
+	s := testScheme()
+	s.Name = "Posy's Test"
+	dir := t.TempDir()
+	var quoted []string
+	for name, text := range map[string]string{"install.ps1": s.InstallPS1(), "uninstall.ps1": s.UninstallPS1()} {
+		f := filepath.Join(dir, name)
+		if err := os.WriteFile(f, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		quoted = append(quoted, psq(f))
+	}
+	script := "foreach ($f in @(" + strings.Join(quoted, ", ") + ")) { $tokens = $null; $errors = $null; " +
+		"[void][System.Management.Automation.Language.Parser]::ParseFile($f, [ref]$tokens, [ref]$errors); " +
+		"foreach ($e in $errors) { $f + ': ' + $e } }"
+	out, err := exec.Command(ps, "-NoProfile", "-NonInteractive", "-Command", script).CombinedOutput()
+	if err != nil || len(strings.TrimSpace(string(out))) > 0 {
+		t.Errorf("PowerShell does not parse the scripts (%v):\n%s", err, out)
+	}
+}
 
 // checkText fails on a bare LF or a non-ASCII byte: batch files and the
 // how-to are read by cmd.exe and Notepad on any code page.

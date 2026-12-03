@@ -1,6 +1,6 @@
 // Command build renders the whole cursor scheme into a folder: the 17 cursor
-// files, an INF for right-click Install, per-user install and uninstall
-// scripts with double-click batch files to run them, a how-to, and the
+// files, an INF for right-click Install, install and uninstall scripts for
+// the current user with double-click batch files to run them, a how-to, and the
 // license. It packs that folder into the release zip, and writes a preview
 // sheet decoded back from the written files. It also writes the browser
 // extension, Crisp Black for the web, as a folder and a zip of its own.

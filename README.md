@@ -30,7 +30,7 @@ Familiar Windows shapes with smooth, Mac-like rendering, easy to see on any back
 - **Easy to see anywhere.** Black shapes with a white edge and a soft shadow stand out on white pages, dark themes and busy photos alike. The hands are white with a black outline, like the Windows and Mac hands.
 - **Out of the way when it matters.** The text cursor and the crosshair are one pixel thin at everyday sizes, so they don't cover the letter or pixel you're aiming at.
 - **Complete.** All 17 pointers in Mouse Properties are covered, including the two newest, Location Select and Person Select.
-- **One double-click to install.** No admin rights, no restart, and one double-click to go back.
+- **One double-click to install.** Allow one Windows prompt, no restart needed, and one double-click to go back.
 - **Drawn in code.** Every cursor is built from shapes in Go, with no image editor and no dependencies, and checked with Windows' own cursor loader.
 
 ## Install
@@ -38,11 +38,12 @@ Familiar Windows shapes with smooth, Mac-like rendering, easy to see on any back
 1. Download **[Crisp-Black.zip](https://github.com/christiancruvinel/crisp-black-cursors/releases/latest/download/Crisp-Black.zip)** from the [latest release](https://github.com/christiancruvinel/crisp-black-cursors/releases/latest).
 2. Right-click the zip and choose **Extract All**.
 3. Open the extracted folder and double-click **Install Crisp Black**. If Windows asks whether to run it, allow it.
+4. When Windows asks whether to let Windows PowerShell make changes, choose **Yes**, or type an administrator's password if it asks for one. That copies the cursors to `C:\Windows\Cursors`, where Windows finds them again after a restart.
 
 Your cursors change at once.
 
 > [!TIP]
-> To go back, double-click **Uninstall Crisp Black**. If Crisp Black is in use, it puts the Windows default cursors back first.
+> To go back, double-click **Uninstall Crisp Black**. If Crisp Black is in use, it puts the Windows default cursors back first. Allow it when Windows asks, so it can delete the cursor files too. Every account on the PC shares those files, so if another account still uses Crisp Black, run the installer again from that account.
 >
 > To update, run **Install Crisp Black** from a newer zip. There's no need to uninstall first.
 
