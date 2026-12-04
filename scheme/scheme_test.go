@@ -155,8 +155,9 @@ func TestPowerShell(t *testing.T) {
 	}
 	// The files go to the Windows Cursors folder and the registry names them
 	// through %SystemRoot%, for every role and for the scheme list. Windows
-	// does not open a copy in the user's profile at sign-in, full path or not,
-	// so it showed its own cursors after every restart.
+	// loads the cursors at sign-in in winlogon.exe, which left version 1.0's
+	// %LOCALAPPDATA% unexpanded, so Windows showed its own cursors after every
+	// restart.
 	regFolder := `$regFolder = '%SystemRoot%\Cursors\' + $folder`
 	for _, want := range []string{
 		"\r\n$target = Join-Path $env:SystemRoot (Join-Path 'Cursors' $folder)\r\n",

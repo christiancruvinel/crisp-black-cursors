@@ -197,12 +197,14 @@ function Remove-CursorFiles([string]$dir) {
 // InstallPS1 returns the installer script. Put it in the same folder as the
 // cursor files.
 //
-// The files go to %SystemRoot%\Cursors\<Folder>, where install.inf puts them
-// too, and the registry names them through %SystemRoot%. Windows loads the
-// cursors at sign-in from a context that does not open files in the user's
-// profile: earlier versions copied them under %LOCALAPPDATA%, and Windows
-// showed its own cursors after every restart, with the full path written or
-// not, while a pack in the Windows Cursors folder stayed on the same PC.
+// The files go to %SystemRoot%\Cursors\<Folder>, where Windows keeps its own
+// cursors and install.inf puts them too, and the registry names them through
+// %SystemRoot%. Windows loads the cursors at sign-in in winlogon.exe, which
+// left version 1.0's %LOCALAPPDATA% paths unexpanded: it looked for that text
+// literally, found no file, and Windows showed its own cursors after every
+// restart. It resolves %SystemRoot%, as in Windows' own values. A full path
+// into the user's AppData was never tested at sign-in; the Windows folder is
+// the layout that was.
 //
 // Copying into the Windows folder needs an administrator, so the script runs
 // itself again elevated for the copy alone. The registry is written by the
@@ -225,9 +227,9 @@ func (s Scheme) InstallPS1() string {
 		"$self = $MyInvocation.MyCommand.Path",
 		"$source = $PSScriptRoot",
 		"if (-not $source) { $source = Split-Path -Parent $self }",
-		"# Windows loads the cursors at sign-in from a context that does not open files",
-		"# in the user's profile: a copy under AppData works until the next restart,",
-		"# then Windows shows its own cursors. Its own Cursors folder can be read there.",
+		"# At sign-in winlogon.exe left LOCALAPPDATA unexpanded and found no file, so",
+		"# Windows showed its own cursors. The values below use %SystemRoot%, which it",
+		"# resolves.",
 		"$target = Join-Path $env:SystemRoot (Join-Path 'Cursors' $folder)",
 		"",
 		"function Copy-Cursors {",

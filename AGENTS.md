@@ -18,6 +18,13 @@ remote and the commit format.
   `.cmd` files, or write the cursor keys in the registry, without the user's
   go-ahead for that run. `cmd/wincheck` only
   loads files into memory and is always safe to run.
+- Shells started by the Claude desktop app write the current user's registry
+  into the app's own private copy and read that copy back. An install,
+  uninstall or cursor-key write from one changes the live cursors but not what
+  Windows reads at sign-in, so ask the owner to double-click the `.cmd` file in
+  Explorer. Read the real registry through WMI (`Invoke-CimMethod StdRegProv`
+  on `HKEY_USERS\<SID>`, not HKCU), and call a sign-in fix done only after the
+  owner restarts and confirms it.
 - Other people's cursors and images may be looked at for reference only. Never
   copy their files or pixels into the repository.
 
