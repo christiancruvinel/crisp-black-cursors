@@ -1,7 +1,7 @@
-// Package scheme describes a Windows mouse-cursor scheme (the 17 cursor roles)
-// and generates the installers for it: a classic INF, PowerShell scripts that
-// install it for the current user, double-click batch files that run those
-// scripts, and a how-to.
+// Package scheme describes a Windows mouse-cursor scheme (the cursor roles of
+// Mouse Properties) and generates the installers for it: a classic INF,
+// PowerShell scripts that install it for the current user, double-click batch
+// files that run those scripts, and a how-to.
 package scheme
 
 import (
@@ -13,8 +13,8 @@ import (
 // and Label is what Mouse Properties calls it.
 type Role struct{ Reg, Label string }
 
-// Roles lists the 17 roles in the order of the scheme string stored under
-// HKCU\Control Panel\Cursors\Schemes.
+// Roles lists the 15 roles a scheme draws, in the order of the scheme string
+// stored under HKCU\Control Panel\Cursors\Schemes.
 var Roles = []Role{
 	{"Arrow", "Normal Select"},
 	{"Help", "Help Select"},
@@ -31,6 +31,13 @@ var Roles = []Role{
 	{"SizeAll", "Move"},
 	{"UpArrow", "Alternate Select"},
 	{"Hand", "Link Select"},
+}
+
+// WindowsRoles end the scheme string, after Roles. Windows 11 showed its own
+// Location Select and Person Select whatever a scheme named for them: after
+// SPI_SETCURSORS, at sign-in, and after picking the scheme in Mouse
+// Properties. So a scheme draws neither, and the installers leave both empty.
+var WindowsRoles = []Role{
 	{"Pin", "Location Select"},
 	{"Person", "Person Select"},
 }
@@ -39,7 +46,10 @@ var Roles = []Role{
 type Scheme struct {
 	Name   string            // scheme name shown in Mouse Properties
 	Folder string            // folder name under the install root
-	Files  map[string]string // Role.Reg -> file name
+	Files  map[string]string // Role.Reg -> file name, for each of Roles
+	// Retired names files that earlier versions installed and this one does
+	// not. The PowerShell scripts delete them along with the scheme's own.
+	Retired []string
 }
 
 const crlf = "\r\n"
@@ -91,6 +101,9 @@ func (s Scheme) INF() (string, error) {
 		strs = append(strs, fmt.Sprintf(`%-13s = "%s"`, r.Reg, f))
 		paths = append(paths, `%10%\%CUR_DIR%\%`+r.Reg+`%`)
 	}
+	for range WindowsRoles {
+		paths = append(paths, "")
+	}
 	var b strings.Builder
 	b.WriteString(lines(
 		"[Version]",
@@ -130,6 +143,33 @@ func (s Scheme) roleTable() string {
 		l = append(l, fmt.Sprintf("    @(%s, %s, %s)", psq(r.Reg), psq(r.Label), psq(s.Files[r.Reg])))
 	}
 	return strings.Join(l, ","+crlf)
+}
+
+// psTables declares the tables both scripts use: $roles, from roleTable;
+// $windowsRoles, @(registry name, label) for each of WindowsRoles; and
+// $retired, the file names in Retired. $roles and $windowsRoles need two
+// entries or more: PowerShell flattens a list of one list into its strings.
+func (s Scheme) psTables() string {
+	var w []string
+	for _, r := range WindowsRoles {
+		w = append(w, fmt.Sprintf("    @(%s, %s)", psq(r.Reg), psq(r.Label)))
+	}
+	var old []string
+	for _, f := range s.Retired {
+		old = append(old, psq(f))
+	}
+	return strings.TrimSuffix(lines(
+		"$roles = @(",
+		s.roleTable(),
+		")",
+		"# Windows 11 showed its own Location Select and Person Select whatever a",
+		"# scheme named for them, so the scheme leaves them empty.",
+		"$windowsRoles = @(",
+		strings.Join(w, ","+crlf),
+		")",
+		"# Files that earlier versions installed and this one does not.",
+		"$retired = @("+strings.Join(old, ", ")+")",
+	), crlf)
 }
 
 // psNative declares SystemParametersInfo once per PowerShell session.
@@ -183,12 +223,16 @@ const psReadLog = `if ($log -and (Test-Path -LiteralPath $log)) {
 }`
 
 // psRemoveFiles deletes only the scheme's own files from a folder, and the
-// folder if that empties it, so nothing else a user put there is lost.
-const psRemoveFiles = `# Deletes this scheme's cursor files from a folder, then the folder if that leaves it empty.
+// ones earlier versions put there, and the folder if that empties it, so
+// nothing else a user put there is lost.
+const psRemoveFiles = `# Deletes this scheme's cursor files, and the ones earlier versions installed,
+# from a folder, then the folder if that leaves it empty.
 function Remove-CursorFiles([string]$dir) {
     if (-not (Test-Path -LiteralPath $dir)) { return }
-    foreach ($r in $roles) {
-        $f = Join-Path $dir $r[2]
+    $names = @($retired)
+    foreach ($r in $roles) { $names += $r[2] }
+    foreach ($n in $names) {
+        $f = Join-Path $dir $n
         if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force }
     }
     if (-not (Get-ChildItem -LiteralPath $dir -Force)) { Remove-Item -LiteralPath $dir -Force }
@@ -210,6 +254,12 @@ function Remove-CursorFiles([string]$dir) {
 // itself again elevated for the copy alone. The registry is written by the
 // first, unelevated run: whoever types an administrator's password, the
 // cursors must change for the user who started the installer.
+//
+// The same copy deletes the Retired files from the Windows folder, and the
+// registry leaves WindowsRoles empty, so nothing in the registry of the user
+// who runs it points at a file an earlier version installed. Another account
+// that still names them loses nothing: Windows 11 showed its own cursors for
+// those roles anyway.
 func (s Scheme) InstallPS1() string {
 	return lines(
 		"# Installs the "+s.Name+" cursor scheme for the current user and applies it.",
@@ -220,9 +270,7 @@ func (s Scheme) InstallPS1() string {
 		"$ErrorActionPreference = 'Stop'",
 		"$schemeName = "+psq(s.Name),
 		"$folder = "+psq(s.Folder),
-		"$roles = @(",
-		s.roleTable(),
-		")",
+		s.psTables(),
 		"",
 		"$self = $MyInvocation.MyCommand.Path",
 		"$source = $PSScriptRoot",
@@ -237,14 +285,22 @@ func (s Scheme) InstallPS1() string {
 		"    foreach ($r in $roles) {",
 		"        Copy-Item -LiteralPath (Join-Path $source $r[2]) -Destination (Join-Path $target $r[2]) -Force",
 		"    }",
+		"    foreach ($n in $retired) {",
+		"        $f = Join-Path $target $n",
+		"        if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force }",
+		"    }",
 		"}",
 		"",
-		"# True when every cursor file in the target folder matches the one next to this script.",
+		"# True when every cursor file in the target folder matches the one next to this",
+		"# script, and no file an earlier version installed is left there.",
 		"function Test-Copied {",
 		"    foreach ($r in $roles) {",
 		"        $copy = Join-Path $target $r[2]",
 		"        if (-not (Test-Path -LiteralPath $copy)) { return $false }",
 		"        if ((Get-FileHash -LiteralPath $copy).Hash -ne (Get-FileHash -LiteralPath (Join-Path $source $r[2])).Hash) { return $false }",
+		"    }",
+		"    foreach ($n in $retired) {",
+		"        if (Test-Path -LiteralPath (Join-Path $target $n)) { return $false }",
 		"    }",
 		"    return $true",
 		"}",
@@ -290,6 +346,11 @@ func (s Scheme) InstallPS1() string {
 		"    $paths += $value",
 		"    Write-Host ('  ' + $r[1] + ' (' + $r[0] + ') = ' + $r[2])",
 		"}",
+		"foreach ($w in $windowsRoles) {",
+		"    New-ItemProperty -Path $key -Name $w[0] -Value '' -PropertyType ExpandString -Force | Out-Null",
+		"    $paths += ''",
+		"    Write-Host ('  ' + $w[1] + ' (' + $w[0] + ') is left to Windows')",
+		"}",
 		"Set-ItemProperty -Path $key -Name '(default)' -Value $schemeName",
 		"New-ItemProperty -Path $key -Name 'Scheme Source' -Value 1 -PropertyType DWord -Force | Out-Null",
 		`$schemesKey = $key + '\Schemes'`,
@@ -321,10 +382,11 @@ func (s Scheme) InstallPS1() string {
 }
 
 // UninstallPS1 returns the matching uninstaller. If the scheme is the current
-// one it switches back to Windows' default cursors; it then removes the scheme
-// entry and the copied files: from the Windows Cursors folder, which runs the
-// script again elevated for the deletion alone, and from the AppData folder
-// that earlier versions used.
+// one it switches back to Windows' default cursors, all of Roles and
+// WindowsRoles; it then removes the scheme entry and the copied files, the
+// Retired ones too: from the Windows Cursors folder, which runs the script
+// again elevated for the deletion alone, and from the AppData folder that
+// earlier versions used.
 func (s Scheme) UninstallPS1() string {
 	return lines(
 		"# Removes the "+s.Name+" cursor scheme for the current user. Safe to run repeatedly.",
@@ -333,9 +395,9 @@ func (s Scheme) UninstallPS1() string {
 		"$ErrorActionPreference = 'Stop'",
 		"$schemeName = "+psq(s.Name),
 		"$folder = "+psq(s.Folder),
-		"$roles = @(",
-		s.roleTable(),
-		")",
+		s.psTables(),
+		"# All the roles of the scheme string, in its order.",
+		"$allRoles = $roles + $windowsRoles",
 		"",
 		"$self = $MyInvocation.MyCommand.Path",
 		"$target = Join-Path $env:SystemRoot (Join-Path 'Cursors' $folder)",
@@ -351,11 +413,12 @@ func (s Scheme) UninstallPS1() string {
 		"$props = Get-ItemProperty -Path $key",
 		"$current = $props.'(default)'",
 		"# In use if the scheme is current, or any live role value points into one of",
-		"# our folders (the user may have saved it under another name).",
+		"# our folders (the user may have saved it under another name, or an earlier",
+		"# version set Location Select and Person Select too).",
 		`$prefixes = @($target.TrimEnd('\') + '\')`,
 		`if ($old) { $prefixes += $old.TrimEnd('\') + '\' }`,
 		"$inUse = ($current -eq $schemeName)",
-		"foreach ($r in $roles) {",
+		"foreach ($r in $allRoles) {",
 		"    $v = $props.($r[0])",
 		"    if ($v) {",
 		"        $expanded = [Environment]::ExpandEnvironmentVariables([string]$v)",
@@ -383,10 +446,10 @@ func (s Scheme) UninstallPS1() string {
 		"    } catch { }",
 		"    if ($aero) {",
 		"        $fields = ([string]$aero).Split(',')",
-		"        if ($fields.Count -ge 17) { $defaults = $fields[0..16] }",
+		"        if ($fields.Count -ge $allRoles.Count) { $defaults = $fields[0..($allRoles.Count - 1)] }",
 		"    }",
-		"    for ($i = 0; $i -lt $roles.Count; $i++) {",
-		"        New-ItemProperty -Path $key -Name $roles[$i][0] -Value ([string]$defaults[$i]) -PropertyType ExpandString -Force | Out-Null",
+		"    for ($i = 0; $i -lt $allRoles.Count; $i++) {",
+		"        New-ItemProperty -Path $key -Name $allRoles[$i][0] -Value ([string]$defaults[$i]) -PropertyType ExpandString -Force | Out-Null",
 		"    }",
 		"    Set-ItemProperty -Path $key -Name '(default)' -Value '@main.cpl,-1020'",
 		"    New-ItemProperty -Path $key -Name 'Scheme Source' -Value 2 -PropertyType DWord -Force | Out-Null",
@@ -411,10 +474,14 @@ func (s Scheme) UninstallPS1() string {
 		"    Write-Host ('Removed the cursor files from ' + $old)",
 		"}",
 		"",
-		"# True while any of this scheme's cursor files is still in the Windows Cursors folder.",
+		"# True while any of this scheme's cursor files, or one an earlier version",
+		"# installed, is still in the Windows Cursors folder.",
 		"function Test-Present {",
 		"    foreach ($r in $roles) {",
 		"        if (Test-Path -LiteralPath (Join-Path $target $r[2])) { return $true }",
+		"    }",
+		"    foreach ($n in $retired) {",
+		"        if (Test-Path -LiteralPath (Join-Path $target $n)) { return $true }",
 		"    }",
 		"    return $false",
 		"}",
@@ -593,6 +660,10 @@ func (s Scheme) HowTo(footer ...string) string {
 		"- install.ps1: for PowerShell users. From this folder, run",
 		`  powershell -ExecutionPolicy Bypass -File .\install.ps1`,
 		"  and remove it the same way with uninstall.ps1.",
+		"",
+		"Location Select and Person Select keep the Windows look. Windows 11",
+		"shows its own for those two whatever a scheme sets, so " + s.Name,
+		"has none.",
 		"",
 		"Some cursors belong to apps, not to Windows: the open hand for dragging,",
 		"the arrow that selects a line in Word, and tool cursors such as zoom.",

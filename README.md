@@ -18,7 +18,7 @@ Familiar Windows shapes with smooth, Mac-like rendering, easy to see on any back
 
 **[Download Crisp-Black.zip](https://github.com/christiancruvinel/crisp-black-cursors/releases/latest/download/Crisp-Black.zip)**
 &nbsp;·&nbsp; [Install](#install)
-&nbsp;·&nbsp; [All 17 cursors](#all-17-cursors)
+&nbsp;·&nbsp; [All 15 cursors](#all-15-cursors)
 &nbsp;·&nbsp; [For the web](#crisp-black-for-the-web)
 &nbsp;·&nbsp; [Build from source](#build-from-source)
 
@@ -29,7 +29,7 @@ Familiar Windows shapes with smooth, Mac-like rendering, easy to see on any back
 - **Sharp at every scaling.** Each cursor has an exact size for every display scaling from 100 % to 300 %: 13 sizes from 32 to 256 px, or 11 for the two animated ones. At the standard pointer size, Windows doesn't have to stretch them into a blur.
 - **Easy to see anywhere.** Black shapes with a white edge and a soft shadow stand out on white pages, dark themes and busy photos alike. The hands are white with a black outline, like the Windows and Mac hands.
 - **Out of the way when it matters.** The text cursor and the crosshair are one pixel thin at everyday sizes, so they don't cover the letter or pixel you're aiming at.
-- **Complete.** All 17 pointers in Mouse Properties are covered, including the two newest, Location Select and Person Select.
+- **Complete.** All 15 pointers that Windows 11 takes from a scheme are covered.
 - **One double-click to install.** Allow one Windows prompt, no restart needed, and one double-click to go back.
 - **Drawn in code.** Every cursor is built from shapes in Go, with no image editor and no dependencies, and checked with Windows' own cursor loader.
 
@@ -58,7 +58,7 @@ Crisp-Black/
 ├── How to install.txt           every way to install, step by step
 ├── install.inf                  classic right-click Install
 ├── install.ps1, uninstall.ps1   the scripts the double-click files run
-├── 15 .cur and 2 .ani files     the cursors
+├── 13 .cur and 2 .ani files     the cursors
 └── LICENSE.txt
 ```
 
@@ -74,7 +74,7 @@ Crisp-Black/
 
 </details>
 
-## All 17 cursors
+## All 15 cursors
 
 |                                                                       | Mouse Properties      | File              | Registry value |
 | :-------------------------------------------------------------------: | --------------------- | ----------------- | -------------- |
@@ -93,8 +93,8 @@ Crisp-Black/
 | <img src="docs/cursors/move.png" width="32" height="32" alt="Move">        | Move                  | `move.cur`        | `SizeAll`      |
 | <img src="docs/cursors/alternate.png" width="32" height="32" alt="Alternate Select">   | Alternate Select      | `alternate.cur`   | `UpArrow`      |
 | <img src="docs/cursors/link.png" width="32" height="32" alt="Link Select">        | Link Select           | `link.cur`        | `Hand`         |
-| <img src="docs/cursors/location.png" width="32" height="32" alt="Location Select">    | Location Select       | `location.cur`    | `Pin`          |
-| <img src="docs/cursors/person.png" width="32" height="32" alt="Person Select">      | Person Select         | `person.cur`      | `Person`       |
+
+Mouse Properties lists two more, Location Select and Person Select. Windows 11 shows its own images for those whatever a scheme sets, so Crisp Black leaves them to Windows.
 
 <details>
 <summary><b>Every cursor at 32, 48, 64 and 96 px on four backgrounds</b></summary>
@@ -116,7 +116,7 @@ Some cursors belong to apps, not to Windows, and look the same with any cursor s
 <summary><b>Why</b></summary>
 <br>
 
-- Windows defines only the 17 pointers above. An app that needs another kind of cursor ships its own image and shows it directly. To Windows that cursor is just a picture with no role, so a scheme has nothing to put in its place.
+- Windows defines only 17 pointers: the 15 above, and Location Select and Person Select. An app that needs another kind of cursor ships its own image and shows it directly. To Windows that cursor is just a picture with no role, so a scheme has nothing to put in its place.
 - Web pages can ask for about 35 kinds of cursor, such as `grab`, `zoom-in` and `copy`. Browsers use the scheme for the kinds Windows has and draw the rest from their own images.
 - A new pointer in Windows would reach only apps written to use it; existing apps would keep showing their own images.
 

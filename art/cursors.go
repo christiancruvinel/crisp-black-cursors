@@ -31,8 +31,6 @@ var Set = []Cursor{
 	{"SizeAll", "move.cur", 1, 0, drawMove},
 	{"UpArrow", "alternate.cur", 1, 0, drawUp},
 	{"Hand", "link.cur", 1, 0, drawHand},
-	{"Pin", "location.cur", 1, 0, drawPin},
-	{"Person", "person.cur", 1, 0, drawPerson},
 }
 
 var trackGray = color.NRGBA{170, 170, 170, 255}
@@ -139,40 +137,6 @@ func spinner(c Vec, r, hw, t float64) (track, arc Shape) {
 	head := rot + sweep*ease(2*t) + minLen
 	tail := rot + sweep*ease(2*t-1)
 	return Ring(c, r, hw), Arc(c, r, deg(tail-90), deg(head-90), hw)
-}
-
-// Location and Person Select are link cursors with a badge at the palm's
-// lower right. They draw the Link Select hand at full size, moved left, so
-// all three hands match; Windows shrinks the hand instead, which leaves room
-// for a bigger badge. The badge sits off the palm's round lower corner, and
-// where the two touch it is drawn in front, with its white edge between
-// them. badgeTip keeps the thumb clear of the canvas's left edge, and the
-// badges stay clear of its right edge, at every size. Badge centers sit on
-// pixel centers, so the pin's hole and the person's head stay symmetric.
-var badgeTip = V(9.7, 2.6)
-
-func drawPin(g Grid, _ float64) Glyph {
-	layers, hot := hand(g, badgeTip)
-	c := V(g.Mid(25.6), g.Mid(19.4))
-	pin := SmoothUnion(0.65,
-		Circle(c, 3.3),
-		Polygon(V(c.X-2.5, c.Y+2.0), V(c.X+2.5, c.Y+2.0), V(c.X, c.Y+7.3)),
-	)
-	layers = append(layers, inked(g, pin)...)
-	layers = append(layers, Layer{Circle(c, 1.25), White})
-	return Glyph{Layers: layers, Hot: hot}
-}
-
-func drawPerson(g Grid, _ float64) Glyph {
-	layers, hot := hand(g, badgeTip)
-	cx := g.Mid(24.8)
-	head := Circle(V(cx, 19.6), 2.2)
-	body := Box(cx-4.2, 23.0, cx+4.2, 28.3, 2.9)
-	layers = append(layers,
-		Layer{Grow(Union(head, body), halo(g)), White},
-		Layer{head, Black}, Layer{body, Black},
-	)
-	return Glyph{Layers: layers, Hot: hot}
 }
 
 // ---- Text and precision ---------------------------------------------------
@@ -317,21 +281,15 @@ func drawUp(g Grid, _ float64) Glyph {
 // handTip is the top of the link cursor's index finger.
 var handTip = V(10.9, 2.6)
 
-func drawHand(g Grid, _ float64) Glyph {
-	layers, hot := hand(g, handTip)
-	return Glyph{Layers: layers, Hot: hot}
-}
-
-// hand draws the pointing hand with the top of the index finger's white at
-// at. Like the link cursors of Windows and the Mac, it is white with a black
-// outline. Link, Location and Person Select all draw this same hand. It
-// returns the layers and the hotspot.
+// drawHand draws the pointing hand with the top of the index finger's white
+// at handTip. Like the link cursors of Windows and the Mac, it is white with
+// a black outline.
 //
 // It is proportioned like the Windows hand: fingers two units wide with a
 // line between each pair, the folded fingers' tops 4.5, 5 and 6 units below
 // the fingertip, the palm from 10 units down, and a wedge-shaped thumb. Its
 // bottom is flat, with a wide round corner on the little finger's side.
-func hand(g Grid, at Vec) ([]Layer, Vec) {
+func drawHand(g Grid, _ float64) Glyph {
 	// Column edges, left to right: index, middle, ring, little. Each folded
 	// finger's column is three units wide and holds the line beside it and
 	// the finger. The index finger is as wide as a folded finger, to an odd
@@ -342,7 +300,7 @@ func hand(g Grid, at Vec) ([]Layer, Vec) {
 	// hand, and the hand draws the same wherever it is on the canvas.
 	lw := g.Px(0.75)
 	wi := g.OddPx(3 - lw)
-	tip := V(g.Mid(at.X), g.Edge(at.Y))
+	tip := V(g.Mid(handTip.X), g.Edge(handTip.Y))
 	y := func(v float64) float64 { return tip.Y + v }
 	x0, x1 := tip.X-wi/2, tip.X+wi/2
 	xs := [5]float64{x0, x1, x1 + g.Px(3), x1 + g.Px(6), x1 + g.Px(9)}
@@ -383,11 +341,14 @@ func hand(g Grid, at Vec) ([]Layer, Vec) {
 	}
 
 	ol := handOutline(g)
-	return []Layer{
-		{Grow(whole, ol), Black},
-		{whole, White},
-		{Intersect(Union(lines...), whole), Black},
-	}, V(tip.X, tip.Y-ol+0.5/g.S) // the top pixel of the fingertip's outline
+	return Glyph{
+		Layers: []Layer{
+			{Grow(whole, ol), Black},
+			{whole, White},
+			{Intersect(Union(lines...), whole), Black},
+		},
+		Hot: V(tip.X, tip.Y-ol+0.5/g.S), // the top pixel of the fingertip's outline
+	}
 }
 
 // handOutline is the hands' black outline, drawn outside the white: whole

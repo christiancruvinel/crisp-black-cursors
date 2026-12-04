@@ -2,7 +2,6 @@ package art
 
 import (
 	"image"
-	"image/color"
 	"math"
 	"slices"
 	"testing"
@@ -34,7 +33,7 @@ func dark(m *image.NRGBA, x, y int) bool {
 // The hotspot of a pointing cursor is the first pixel its tip covers: it
 // holds ink, and nothing above it in its column does.
 func TestTipHotspotsAreOnTheTip(t *testing.T) {
-	for _, role := range []string{"Arrow", "Help", "AppStarting", "NWPen", "UpArrow", "Hand", "Pin", "Person"} {
+	for _, role := range []string{"Arrow", "Help", "AppStarting", "NWPen", "UpArrow", "Hand"} {
 		for _, size := range testSizes {
 			m, hx, hy := render(t, role, size)
 			if !dark(m, hx, hy) {
@@ -75,22 +74,20 @@ func solid(m *image.NRGBA, x, y int) bool {
 // the tip, the hotspot column is white, and the outline is as far to its
 // left as to its right. The finger's sides are on pixel edges, so the
 // outline next to the white is solid black.
-func TestHandHotspotsAreCenteredOnTheFinger(t *testing.T) {
-	for _, role := range []string{"Hand", "Pin", "Person"} {
-		for _, size := range testSizes {
-			m, hx, hy := render(t, role, size)
-			y := hy + size/8
-			white := func(dx int) int {
-				n := 0
-				for x := hx + dx; light(m, x, y); x += dx {
-					n++
-				}
-				return n
+func TestHandHotspotIsCenteredOnTheFinger(t *testing.T) {
+	for _, size := range testSizes {
+		m, hx, hy := render(t, "Hand", size)
+		y := hy + size/8
+		white := func(dx int) int {
+			n := 0
+			for x := hx + dx; light(m, x, y); x += dx {
+				n++
 			}
-			l, r := white(-1), white(1)
-			if !light(m, hx, y) || l != r || !solid(m, hx-l-1, y) || !solid(m, hx+r+1, y) {
-				t.Errorf("%s at %d: finger row %d has %d white pixels left of the hotspot and %d right", role, size, y, l, r)
-			}
+			return n
+		}
+		l, r := white(-1), white(1)
+		if !light(m, hx, y) || l != r || !solid(m, hx-l-1, y) || !solid(m, hx+r+1, y) {
+			t.Errorf("hand at %d: finger row %d has %d white pixels left of the hotspot and %d right", size, y, l, r)
 		}
 	}
 }
@@ -167,73 +164,6 @@ func TestHandBottomIsFlat(t *testing.T) {
 	}
 }
 
-// Link, Location and Person Select draw the same hand. Away from the badge
-// and its shadow, the badge cursors' pixels are the link hand's, moved by
-// the difference between the hotspots; and the badge covers at most a
-// sliver of the hand's outline, at the palm's edge, never its white.
-func TestBadgeHandsMatchTheLinkHand(t *testing.T) {
-	for _, size := range testSizes {
-		link, hx, hy := render(t, "Hand", size)
-		g := NewGrid(size)
-		handLayers, _ := hand(g, badgeTip)
-		// The badge's shadow falls down and blurs, but not this far.
-		reach := int(math.Ceil(3 * g.S))
-		for _, c := range Set {
-			if c.Role != "Pin" && c.Role != "Person" {
-				continue
-			}
-			gl := c.Draw(g, 0)
-			m, bx, by := Render(gl, g)
-			if by != hy {
-				t.Errorf("%s at %d: hotspot row %d, link hand's %d", c.Role, size, by, hy)
-				continue
-			}
-			// The badge alone, without the hand or a shadow.
-			badge, _, _ := Render(Glyph{Layers: gl.Layers[len(handLayers):], NoShadow: true}, g)
-			box := image.Rectangle{}
-			for y := range size {
-				for x := range size {
-					if badge.NRGBAAt(x, y).A > 0 {
-						box = box.Union(image.Rect(x, y, x+1, y+1))
-					}
-				}
-			}
-			box = box.Inset(-reach)
-			dx := hx - bx
-			bad, area, covered, white := 0, 0, 0, 0
-			for y := range size {
-				for x := range size {
-					var want color.NRGBA
-					if sx := x + dx; sx >= 0 && sx < size {
-						want = link.NRGBAAt(sx, y)
-					}
-					if badge.NRGBAAt(x, y).A > 0 {
-						area++
-						if want.A > 200 {
-							covered++
-							if want.R > 200 {
-								white++
-							}
-						}
-					}
-					if !image.Pt(x, y).In(box) && m.NRGBAAt(x, y) != want {
-						bad++
-					}
-				}
-			}
-			if bad > 0 {
-				t.Errorf("%s at %d: %d pixels away from the badge differ from the link hand", c.Role, size, bad)
-			}
-			if covered*5 > area {
-				t.Errorf("%s at %d: the badge covers %d of the hand's pixels, over a fifth of its own %d", c.Role, size, covered, area)
-			}
-			if white > 0 {
-				t.Errorf("%s at %d: the badge covers %d of the hand's white pixels", c.Role, size, white)
-			}
-		}
-	}
-}
-
 // Centered cursors put the hotspot where the arms are equally far away.
 func TestCrosshairHotspotIsCentered(t *testing.T) {
 	for _, size := range testSizes {
@@ -298,8 +228,8 @@ func TestNothingClipped(t *testing.T) {
 	for _, c := range slices.Concat(Set, Web) {
 		sizes := []int{32, 40, 64, 256}
 		switch c.Role {
-		case "Hand", "Pin", "Person":
-			// The thumb and the badges come closest to the edges.
+		case "Hand":
+			// The thumb comes closest to the edges.
 			sizes = testSizes
 		case "grab", "grabbing", "zoom-in", "zoom-out":
 			sizes = WebSizes()

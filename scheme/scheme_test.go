@@ -15,17 +15,19 @@ func testScheme() Scheme {
 		files[r.Reg] = "Test " + r.Reg + ".cur"
 	}
 	files["Wait"] = "Test Wait.ani"
-	return Scheme{Name: "Test Scheme", Folder: "Test Scheme", Files: files}
+	return Scheme{Name: "Test Scheme", Folder: "Test Scheme", Files: files, Retired: []string{"Old Pin.cur", "Old Person.cur"}}
 }
 
+// The scheme string holds 17 roles: the 15 a scheme draws, then the two
+// Windows draws itself.
 func TestRoles(t *testing.T) {
-	if len(Roles) != 17 {
-		t.Fatalf("%d roles", len(Roles))
+	if len(Roles) != 15 || len(WindowsRoles) != 2 {
+		t.Fatalf("%d roles and %d left to Windows", len(Roles), len(WindowsRoles))
 	}
 	want := "Arrow Help AppStarting Wait Crosshair IBeam NWPen No SizeNS SizeWE SizeNWSE SizeNESW SizeAll UpArrow Hand Pin Person"
 	var got []string
 	seen := map[string]bool{}
-	for _, r := range Roles {
+	for _, r := range append(Roles[:len(Roles):len(Roles)], WindowsRoles...) {
 		got = append(got, r.Reg)
 		if r.Label == "" || seen[r.Reg] {
 			t.Errorf("bad role %+v", r)
@@ -35,7 +37,8 @@ func TestRoles(t *testing.T) {
 	if strings.Join(got, " ") != want {
 		t.Errorf("order %v", got)
 	}
-	if Roles[3].Label != "Busy" || Roles[16].Label != "Person Select" {
+	if Roles[3].Label != "Busy" || Roles[14].Label != "Link Select" ||
+		WindowsRoles[0].Label != "Location Select" || WindowsRoles[1].Label != "Person Select" {
 		t.Error("labels")
 	}
 }
@@ -61,17 +64,20 @@ func TestINF(t *testing.T) {
 			t.Errorf("role %s missing from Strings", r.Reg)
 		}
 	}
-	// The registered value lists all 17 paths in role order.
+	// The registered value lists the 15 paths in role order, then leaves
+	// Location Select and Person Select empty: 17 fields, as Windows' own
+	// schemes have.
+	const regStart = `HKCU,"Control Panel\Cursors\Schemes","%SCHEME_NAME%",,"`
 	var reg string
 	for _, l := range strings.Split(inf, "\r\n") {
-		if strings.HasPrefix(l, `HKCU,"Control Panel\Cursors\Schemes"`) {
+		if strings.HasPrefix(l, regStart) {
 			reg = l
 		}
 	}
-	if reg == "" {
-		t.Fatal("no scheme registration line")
+	if reg == "" || !strings.HasSuffix(reg, `"`) {
+		t.Fatalf("no scheme registration line, or it is not quoted: %q", reg)
 	}
-	val := reg[strings.LastIndex(reg, `,"`)+2 : len(reg)-1]
+	val := reg[len(regStart) : len(reg)-1]
 	parts := strings.Split(val, ",")
 	if len(parts) != 17 {
 		t.Fatalf("%d paths", len(parts))
@@ -80,6 +86,9 @@ func TestINF(t *testing.T) {
 		if want := `%10%\%CUR_DIR%\%` + r.Reg + `%`; parts[i] != want {
 			t.Errorf("path %d = %q, want %q", i, parts[i], want)
 		}
+	}
+	if !strings.HasSuffix(val, `%Hand%,,`) {
+		t.Errorf("scheme list %q does not end with two empty fields", val)
 	}
 	for _, want := range []string{
 		`signature="$CHICAGO$"`,
@@ -96,8 +105,8 @@ func TestINF(t *testing.T) {
 
 func TestINFErrors(t *testing.T) {
 	s := testScheme()
-	delete(s.Files, "Person")
-	if _, err := s.INF(); err == nil || !strings.Contains(err.Error(), "Person") {
+	delete(s.Files, "Hand")
+	if _, err := s.INF(); err == nil || !strings.Contains(err.Error(), "Hand") {
 		t.Errorf("missing role: %v", err)
 	}
 	s = testScheme()
@@ -125,10 +134,16 @@ func TestPowerShell(t *testing.T) {
 		if strings.Contains(strings.ReplaceAll(ps, "\r\n", ""), "\n") {
 			t.Errorf("%s: bare LF", name)
 		}
-		for _, r := range Roles {
+		for _, r := range append(Roles[:len(Roles):len(Roles)], WindowsRoles...) {
 			if !strings.Contains(ps, "'"+r.Reg+"'") {
 				t.Errorf("%s: role %s missing", name, r.Reg)
 			}
+		}
+		// Both delete the files earlier versions installed: from the
+		// Windows folder, and through Remove-CursorFiles from any folder.
+		if !strings.Contains(ps, "\r\n$retired = @('Old Pin.cur', 'Old Person.cur')\r\n") ||
+			!strings.Contains(ps, "\r\n    $names = @($retired)\r\n    foreach ($r in $roles) { $names += $r[2] }\r\n") {
+			t.Errorf("%s: does not delete the retired files", name)
 		}
 		if !strings.Contains(ps, `$schemeName = 'Posy''s Test'`) {
 			t.Errorf("%s: scheme name not quoted", name)
@@ -152,6 +167,21 @@ func TestPowerShell(t *testing.T) {
 		if !strings.Contains(in, want) {
 			t.Errorf("install lacks %q", want)
 		}
+	}
+	// Location Select and Person Select are left empty, live and in the
+	// scheme list, so neither points at a file an earlier version left. The
+	// copy deletes those files, and a copy that still has one is not done.
+	for _, want := range []string{
+		"\r\nforeach ($w in $windowsRoles) {\r\n    New-ItemProperty -Path $key -Name $w[0] -Value '' -PropertyType ExpandString -Force | Out-Null\r\n    $paths += ''\r\n",
+		"\r\n    foreach ($n in $retired) {\r\n        $f = Join-Path $target $n\r\n        if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force }\r\n    }\r\n}\r\n",
+		"\r\n    foreach ($n in $retired) {\r\n        if (Test-Path -LiteralPath (Join-Path $target $n)) { return $false }\r\n    }\r\n    return $true\r\n}\r\n",
+	} {
+		if !strings.Contains(in, want) {
+			t.Errorf("install does not retire Location Select and Person Select: lacks %q", strings.TrimSpace(want))
+		}
+	}
+	if strings.Index(in, "$paths += ''") > strings.Index(in, "($paths -join ',')") {
+		t.Error("install registers the scheme before the empty fields")
 	}
 	// The files go to the Windows Cursors folder and the registry names them
 	// through %SystemRoot%, for every role and for the scheme list. Windows
@@ -265,10 +295,28 @@ func TestPowerShell(t *testing.T) {
 	if strings.Contains(in, "New-Item -Path $schemesKey -Force") || strings.Contains(un0(s), "New-Item -Force") {
 		t.Error("must not recreate existing registry keys with -Force")
 	}
-	for _, want := range []string{"'Windows Aero'", "@main.cpl,-1020", "aero_busy.ani", "aero_person.cur", "ExpandEnvironmentVariables", "OrdinalIgnoreCase", "$fields.Count -ge 17"} {
+	for _, want := range []string{"'Windows Aero'", "@main.cpl,-1020", "aero_busy.ani", "aero_person.cur", "ExpandEnvironmentVariables", "OrdinalIgnoreCase"} {
 		if !strings.Contains(s.UninstallPS1(), want) {
 			t.Errorf("uninstall lacks %q", want)
 		}
+	}
+	// Uninstall checks and restores all 17 roles, Location Select and Person
+	// Select too, which earlier versions set; and it is not done while a
+	// retired file is still in the Windows folder.
+	for _, want := range []string{
+		"\r\n$allRoles = $roles + $windowsRoles\r\n",
+		"\r\nforeach ($r in $allRoles) {\r\n    $v = $props.($r[0])\r\n",
+		"\r\n        if ($fields.Count -ge $allRoles.Count) { $defaults = $fields[0..($allRoles.Count - 1)] }\r\n",
+		"\r\n    for ($i = 0; $i -lt $allRoles.Count; $i++) {\r\n        New-ItemProperty -Path $key -Name $allRoles[$i][0] -Value ([string]$defaults[$i]) -PropertyType ExpandString -Force | Out-Null\r\n",
+		"\r\n    foreach ($n in $retired) {\r\n        if (Test-Path -LiteralPath (Join-Path $target $n)) { return $true }\r\n    }\r\n    return $false\r\n}\r\n",
+	} {
+		if !strings.Contains(un, want) {
+			t.Errorf("uninstall does not cover all 17 roles and the retired files: lacks %q", strings.TrimSpace(want))
+		}
+	}
+	if n := strings.Count(un[strings.Index(un, "$fallback = @("):strings.Index(un, "$defaults = $fallback")], `%SystemRoot%\cursors\`); n != 15 {
+		// 17 roles, two of them (Crosshair, IBeam) empty in Windows Aero.
+		t.Errorf("uninstall's fallback names %d Aero files, want 15", n)
 	}
 	for _, want := range []string{"Remove-ItemProperty", "Remove-Item", "-Value 2"} {
 		if !strings.Contains(un, want) {
@@ -429,6 +477,7 @@ func TestHowTo(t *testing.T) {
 		`Double-click "Uninstall Test Scheme"`,
 		"install.inf", "install.ps1", "uninstall.ps1", "main.cpl",
 		`C:\Windows\Cursors\Test Scheme`,
+		"Location Select and Person Select keep the Windows look",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("how-to lacks %q", want)

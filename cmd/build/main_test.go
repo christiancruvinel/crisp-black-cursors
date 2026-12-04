@@ -5,9 +5,34 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
+
+	"cursorkit/art"
+	"cursorkit/scheme"
 )
+
+// The art draws exactly the roles a scheme sets, in their order, and none of
+// Windows' own; and no file it ships is one the installers delete as retired.
+func TestArtMatchesTheScheme(t *testing.T) {
+	var drawn, want []string
+	for _, c := range art.Set {
+		drawn = append(drawn, c.Role)
+		if slices.Contains(retired, c.File) {
+			t.Errorf("%s: %s is shipped and also retired, so install would copy it and delete it", c.Role, c.File)
+		}
+	}
+	for _, r := range scheme.Roles {
+		want = append(want, r.Reg)
+	}
+	if !slices.Equal(drawn, want) {
+		t.Errorf("art draws %v, the scheme sets %v", drawn, want)
+	}
+	if len(retired) == 0 {
+		t.Error("no retired files: installs from earlier versions keep location.cur and person.cur")
+	}
+}
 
 func TestWriteSums(t *testing.T) {
 	dir := t.TempDir()

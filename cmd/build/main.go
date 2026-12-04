@@ -1,4 +1,4 @@
-// Command build renders the whole cursor scheme into a folder: the 17 cursor
+// Command build renders the whole cursor scheme into a folder: the cursor
 // files, an INF for right-click Install, install and uninstall scripts for
 // the current user with double-click batch files to run them, a how-to, and the
 // license. It packs that folder into the release zip, and writes a preview
@@ -33,6 +33,11 @@ const (
 	artist     = "cursorkit"
 	homepage   = "https://github.com/christiancruvinel/crisp-black-cursors"
 )
+
+// retired are the cursor files that earlier versions installed for Location
+// Select and Person Select. Windows 11 never showed them, so the scheme no
+// longer draws those two, and the PowerShell installers delete these files.
+var retired = []string{"location.cur", "person.cur"}
 
 func main() {
 	out := flag.String("out", "dist", "output root; the scheme goes in a folder named after it")
@@ -112,7 +117,7 @@ func main() {
 		fmt.Printf("%-12s %-18s %7.1f KB\n", c.Role, c.File, float64(len(data))/1024)
 	}
 
-	sc := scheme.Scheme{Name: schemeName, Folder: schemeName, Files: files}
+	sc := scheme.Scheme{Name: schemeName, Folder: schemeName, Files: files, Retired: retired}
 	inf, err := sc.INF()
 	if err != nil {
 		fail(err)
